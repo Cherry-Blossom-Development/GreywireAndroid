@@ -8,6 +8,7 @@ import com.cherryblossomdev.greywire.network.ChatRoomsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
 import com.cherryblossomdev.greywire.network.SendMessageRequest
 import com.cherryblossomdev.greywire.network.SocketManager
+import com.cherryblossomdev.greywire.network.UnreadRoom
 
 // Chat: messages load over REST when a room opens and on "Load earlier
 // messages", and sending is REST too. While a room is open, new, edited and
@@ -19,6 +20,9 @@ class ChatRepository(
 ) {
     suspend fun getRooms(): AuthResult<ChatRoomsResponse> =
         authedCall(tokenManager, "Couldn't load chat rooms") { api.getRooms(it) }
+
+    suspend fun getUnreadSummary(): AuthResult<List<UnreadRoom>> =
+        authedCall(tokenManager, "Couldn't load unread counts") { api.getUnreadSummary(it) }
 
     suspend fun getDms(): AuthResult<ChatDmsResponse> =
         authedCall(tokenManager, "Couldn't load your messages") { api.getDms(it) }

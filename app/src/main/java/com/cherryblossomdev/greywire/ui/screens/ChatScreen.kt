@@ -128,16 +128,51 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         load()
     }
 
+    private var liveJob: Job? = null
+    private var refreshJob: Job? = null
+
+    /**
+     * While the Chat tab is on screen: connects the socket, and when a new
+     * message arrives in any of the user's rooms or DMs (chat_badge_update),
+     * quietly reloads the lists so unread counts and last messages stay current.
+     */
+    fun startLive() {
+        if (liveJob != null) return
+        repository.socket.connect()
+        liveJob = viewModelScope.launch {
+            repository.socket.events.filter { it is ChatSocketEvent.BadgeUpdate }.collect {
+                // An open room keeps itself current; the list reloads on Back
+                if (_uiState.value.openRoom != null) return@collect
+                refreshJob?.cancel()
+                refreshJob = viewModelScope.launch {
+                    delay(500) // several messages at once reload once
+                    load(quiet = true)
+                }
+            }
+        }
+    }
+
+    fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+        refreshJob?.cancel()
+    }
+
     fun onSessionExpired() {
         _uiState.value = _uiState.value.copy(sessionExpired = true)
     }
 
-    fun load() {
+    /** [quiet] reloads without the refresh spinner (for live updates). */
+    fun load(quiet: Boolean = false) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            if (!quiet) _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val rooms = async { repository.getRooms() }
             val dms = async { repository.getDms() }
+            val unread = async { repository.getUnreadSummary() }
             val results = listOf(rooms.await(), dms.await())
+            // Unread counts are extra: if they fail, the rooms still show
+            val unreadByRoom = (unread.await() as? AuthResult.Success)?.data
+                ?.associate { it.id to it.unreadCount }
 
             if (results.any { it is AuthResult.Error && it.unauthorized }) {
                 _uiState.value = _uiState.value.copy(isLoading = false, sessionExpired = true)
@@ -145,7 +180,9 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
             }
             val state = _uiState.value
             _uiState.value = state.copy(
-                rooms = (rooms.await() as? AuthResult.Success)?.data?.rooms ?: state.rooms,
+                rooms = (rooms.await() as? AuthResult.Success)?.data?.rooms
+                    ?.map { room -> unreadByRoom?.let { room.copy(unreadCount = it[room.id] ?: 0) } ?: room }
+                    ?: state.rooms,
                 dms = (dms.await() as? AuthResult.Success)?.data?.dms ?: state.dms,
                 isLoading = false,
                 hasLoaded = true,
@@ -204,6 +241,8 @@ class ChatRoomViewModel(
                             repository.markRead(room.id)
                         }
                         is ChatSocketEvent.Typing -> setTypist(event.handle, event.isTyping)
+                        // The room list's business; an open room has its messages already
+                        is ChatSocketEvent.BadgeUpdate -> Unit
                         is ChatSocketEvent.MessageEdited -> _uiState.value = _uiState.value.copy(
                             messages = _uiState.value.messages.map { if (it.id == event.message.id) event.message else it }
                         )
@@ -359,6 +398,10 @@ fun ChatScreen(viewModel: ChatViewModel, repository: ChatRepository, onSessionEx
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(Unit) { viewModel.load() }
+    DisposableEffect(viewModel) {
+        viewModel.startLive()
+        onDispose { viewModel.stopLive() }
+    }
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }
@@ -382,7 +425,7 @@ private fun ChatListScreen(uiState: ChatUiState, viewModel: ChatViewModel) {
         header = {
             GreywireSectionPicker(
                 options = listOf(
-                    SectionOption(ChatSection.Rooms, "Rooms", testTag = "chat-section-rooms"),
+                    SectionOption(ChatSection.Rooms, "Rooms", badge = uiState.rooms.sumOf { it.unreadCount ?: 0 }, testTag = "chat-section-rooms"),
                     SectionOption(ChatSection.Messages, "Messages", badge = uiState.dms.size, testTag = "chat-section-messages")
                 ),
                 selected = uiState.section,

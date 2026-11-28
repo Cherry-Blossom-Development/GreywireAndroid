@@ -20,6 +20,8 @@ sealed interface ChatSocketEvent {
     data class NewMessage(override val roomId: Int, val message: ChatMessage) : ChatSocketEvent
     data class MessageEdited(override val roomId: Int, val message: ChatMessage) : ChatSocketEvent
     data class MessageDeleted(override val roomId: Int, val messageId: Int) : ChatSocketEvent
+    /** A new message in one of the user's rooms or DMs (for unread counts; any room, joined or not). */
+    data class BadgeUpdate(override val roomId: Int) : ChatSocketEvent
     /** Someone else in the room started or stopped typing (by handle). */
     data class Typing(override val roomId: Int, val handle: String, val isTyping: Boolean) : ChatSocketEvent
 }
@@ -74,6 +76,9 @@ class SocketManager(private val tokenManager: TokenManager) {
             on("new_message") { args -> parseMessage(args)?.let { (room, msg) -> _events.tryEmit(ChatSocketEvent.NewMessage(room, msg)) } }
             on("message_edited") { args -> parseMessage(args)?.let { (room, msg) -> _events.tryEmit(ChatSocketEvent.MessageEdited(room, msg)) } }
             on("message_deleted", onMessageDeleted)
+            on("chat_badge_update") { args ->
+                payload(args)?.intOrNull("roomId")?.let { _events.tryEmit(ChatSocketEvent.BadgeUpdate(it)) }
+            }
             on("user_typing") { args -> typingEvent(args, true)?.let { _events.tryEmit(it) } }
             on("user_stopped_typing") { args -> typingEvent(args, false)?.let { _events.tryEmit(it) } }
             connect()

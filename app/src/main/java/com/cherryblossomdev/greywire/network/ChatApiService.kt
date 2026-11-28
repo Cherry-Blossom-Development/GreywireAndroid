@@ -56,6 +56,12 @@ data class ChatMessagesResponse(
     val hasMore: Boolean = false
 )
 
+/** A room or DM with unread messages, from /rooms/unread-summary. */
+data class UnreadRoom(
+    val id: Int,
+    @SerializedName("unread_count") val unreadCount: Int = 0
+)
+
 data class SendMessageRequest(val message: String)
 
 /** POST /rooms/:id/messages answers `{ message: <the new message> }`. */
@@ -65,6 +71,10 @@ interface ChatApiService {
 
     @GET("api/chat/rooms")
     suspend fun getRooms(@Header("Authorization") token: String): Response<ChatRoomsResponse>
+
+    /** Rooms and DMs with unread messages (rooms from /rooms don't carry counts). */
+    @GET("api/chat/rooms/unread-summary")
+    suspend fun getUnreadSummary(@Header("Authorization") token: String): Response<List<UnreadRoom>>
 
     @GET("api/chat/dms")
     suspend fun getDms(@Header("Authorization") token: String): Response<ChatDmsResponse>
