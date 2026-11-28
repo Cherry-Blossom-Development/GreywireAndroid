@@ -4,6 +4,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.cherryblossomdev.greywire.network.ChatSocketEvent
 import com.cherryblossomdev.greywire.network.SocketState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -163,7 +164,9 @@ data class ChatRoomUiState(
     val isSending: Boolean = false,
     val draft: String = "",
     val errorMessage: String? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /** Handles of others typing in the room right now. */
+    val typing: List<String> = emptyList()
 )
 
 class ChatRoomViewModel(
@@ -175,6 +178,13 @@ class ChatRoomViewModel(
     val uiState: StateFlow<ChatRoomUiState> = _uiState
 
     private var liveJob: Job? = null
+
+    // Typing: whether we've told the room we're typing, the job that says
+    // we've stopped after a pause, and one expiry per person typing (in case
+    // their "stopped" never arrives).
+    private var sentTyping = false
+    private var typingStopJob: Job? = null
+    private val typingExpiry = mutableMapOf<String, Job>()
 
     /**
      * Joins the room's live updates while it's on screen (see ChatRoomScreen).
@@ -190,8 +200,10 @@ class ChatRoomViewModel(
                     when (event) {
                         is ChatSocketEvent.NewMessage -> {
                             addMessages(listOf(event.message))
+                            event.message.handle?.let { setTypist(it, false) }
                             repository.markRead(room.id)
                         }
+                        is ChatSocketEvent.Typing -> setTypist(event.handle, event.isTyping)
                         is ChatSocketEvent.MessageEdited -> _uiState.value = _uiState.value.copy(
                             messages = _uiState.value.messages.map { if (it.id == event.message.id) event.message else it }
                         )
@@ -213,9 +225,52 @@ class ChatRoomViewModel(
     }
 
     fun stopLive() {
+        stopTyping()
         liveJob?.cancel()
         liveJob = null
+        typingExpiry.values.forEach { it.cancel() }
+        typingExpiry.clear()
+        _uiState.value = _uiState.value.copy(typing = emptyList())
         repository.socket.leaveRoom(room.id)
+    }
+
+    private fun setTypist(handle: String, typing: Boolean) {
+        typingExpiry.remove(handle)?.cancel()
+        val others = _uiState.value.typing - handle
+        if (typing) {
+            typingExpiry[handle] = viewModelScope.launch {
+                delay(TYPING_EXPIRY_MS)
+                typingExpiry.remove(handle)
+                _uiState.value = _uiState.value.copy(typing = _uiState.value.typing - handle)
+            }
+        }
+        _uiState.value = _uiState.value.copy(typing = if (typing) others + handle else others)
+    }
+
+    /** Says we're typing while the draft changes, and that we've stopped after a pause. */
+    private fun onDraftChanged(text: String) {
+        if (text.isBlank()) {
+            stopTyping()
+            return
+        }
+        if (!sentTyping) {
+            sentTyping = true
+            repository.socket.setTyping(room.id, true)
+        }
+        typingStopJob?.cancel()
+        typingStopJob = viewModelScope.launch {
+            delay(TYPING_PAUSE_MS)
+            stopTyping()
+        }
+    }
+
+    private fun stopTyping() {
+        typingStopJob?.cancel()
+        typingStopJob = null
+        if (sentTyping) {
+            sentTyping = false
+            repository.socket.setTyping(room.id, false)
+        }
     }
 
     /** Adds messages not already shown (a sent message also arrives over the socket), in id order. */
@@ -234,6 +289,7 @@ class ChatRoomViewModel(
 
     fun updateDraft(text: String) {
         _uiState.value = _uiState.value.copy(draft = text, errorMessage = null)
+        onDraftChanged(text)
     }
 
     fun load() {
@@ -274,6 +330,7 @@ class ChatRoomViewModel(
         val state = _uiState.value
         val text = state.draft.trim()
         if (text.isEmpty() || state.isSending) return
+        stopTyping()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSending = true, errorMessage = null)
             when (val result = repository.sendMessage(room.id, text)) {
@@ -483,6 +540,19 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
         uiState.errorMessage?.let {
             ErrorText(it, Modifier.padding(horizontal = 16.dp).testTag("chat-error"))
         }
+        typingLabel(uiState.typing)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = GreywireMuted,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .readableWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("typing-indicator")
+            )
+        }
         MessageInputBar(
             text = uiState.draft,
             isSending = uiState.isSending,
@@ -491,6 +561,20 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
         )
     }
 }
+
+/** "sam is typing…", "sam and alex are typing…", "3 people are typing…", or null. */
+internal fun typingLabel(handles: List<String>): String? = when (handles.size) {
+    0 -> null
+    1 -> "${handles[0]} is typing…"
+    2 -> "${handles[0]} and ${handles[1]} are typing…"
+    else -> "${handles.size} people are typing…"
+}
+
+/** We say we've stopped typing after this long without a change. */
+private const val TYPING_PAUSE_MS = 3_000L
+
+/** Someone else's typing is forgotten after this long without news. */
+private const val TYPING_EXPIRY_MS = 6_000L
 
 @Composable
 private fun MessageRow(message: ChatMessage) {

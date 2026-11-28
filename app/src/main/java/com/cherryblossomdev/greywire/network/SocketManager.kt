@@ -20,6 +20,8 @@ sealed interface ChatSocketEvent {
     data class NewMessage(override val roomId: Int, val message: ChatMessage) : ChatSocketEvent
     data class MessageEdited(override val roomId: Int, val message: ChatMessage) : ChatSocketEvent
     data class MessageDeleted(override val roomId: Int, val messageId: Int) : ChatSocketEvent
+    /** Someone else in the room started or stopped typing (by handle). */
+    data class Typing(override val roomId: Int, val handle: String, val isTyping: Boolean) : ChatSocketEvent
 }
 
 enum class SocketState { Disconnected, Connecting, Connected, Reconnecting }
@@ -72,6 +74,8 @@ class SocketManager(private val tokenManager: TokenManager) {
             on("new_message") { args -> parseMessage(args)?.let { (room, msg) -> _events.tryEmit(ChatSocketEvent.NewMessage(room, msg)) } }
             on("message_edited") { args -> parseMessage(args)?.let { (room, msg) -> _events.tryEmit(ChatSocketEvent.MessageEdited(room, msg)) } }
             on("message_deleted", onMessageDeleted)
+            on("user_typing") { args -> typingEvent(args, true)?.let { _events.tryEmit(it) } }
+            on("user_stopped_typing") { args -> typingEvent(args, false)?.let { _events.tryEmit(it) } }
             connect()
         }
     }
@@ -100,6 +104,11 @@ class SocketManager(private val tokenManager: TokenManager) {
         if (socket?.connected() == true) socket?.emit("leave_room", roomId)
     }
 
+    /** Tells the room's other members that this user is typing, or has stopped. */
+    fun setTyping(roomId: Int, typing: Boolean) {
+        if (socket?.connected() == true) socket?.emit(if (typing) "typing_start" else "typing_stop", roomId)
+    }
+
     private val onConnect = Emitter.Listener {
         _state.value = SocketState.Connected
         synchronized(this) { joinedRooms.toList() }.forEach { socket?.emit("join_room", it) }
@@ -110,6 +119,14 @@ class SocketManager(private val tokenManager: TokenManager) {
         val roomId = data.intOrNull("roomId") ?: return@Listener
         val messageId = data.intOrNull("messageId") ?: return@Listener
         _events.tryEmit(ChatSocketEvent.MessageDeleted(roomId, messageId))
+    }
+
+    /** `{ user, roomId }`, as `user_typing` and `user_stopped_typing` send it. */
+    private fun typingEvent(args: Array<Any?>, typing: Boolean): ChatSocketEvent.Typing? {
+        val data = payload(args) ?: return null
+        val roomId = data.intOrNull("roomId") ?: return null
+        val handle = data.get("user")?.takeIf { it.isJsonPrimitive }?.asString ?: return null
+        return ChatSocketEvent.Typing(roomId, handle, typing)
     }
 
     /** `{ roomId, message }`, as `new_message` and `message_edited` send it. */
