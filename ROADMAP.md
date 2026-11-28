@@ -23,7 +23,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 - **Deployed to production 2026-11-28:** `5b941aa` (notification settings), `c139691` (`GET /api/friends/find`), `169c060` (security fix: `/api/user/all` needs a sign-in, and only admins get emails and subscriptions; others get id, handle, names, photo, is_guest) and `1c5e172` (web Find Users uses `/api/friends/find`). Checked on production: `/api/user/all` and `/api/friends/find` answer 401 without a sign-in. Rollback image on the server: `dallascaley/breakroom-backend:rollback-20261120`; the old `index.html` is `~/prosaurus-index.html.bak-20261128`.
 - **Also deployed 2026-11-28 (later):** the web frontend for `1c5e172` (Find Users on the server search), and `c708748` (chat_badge_update for REST messages). Rollback image for the latter: `rollback-20261128` (the image from earlier that day). Checked: both sites load, the new Friends page chunk is served, Socket.IO answers, the protected routes answer 401.
 
-**Waiting on Dallas:** the next step. Suggested: Block and Flag together with tightening `POST /api/chat/dm` (both safety, both needed before release), then 2.5 bands.
+**Waiting on Dallas:** picking the next step from the options below. Nothing is waiting to be deployed: production has every Breakroom commit up to `c708748`.
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
@@ -32,7 +32,14 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **For iPhone (check while matching 2.7 live chat):** the socket handshake needs `X-Site: greywire` (and the token in `auth`), or the backend treats it as Prosaurus. REST sends are also broadcast as `new_message`, so de-duplicate by id. `roomId` in socket events can arrive as a number or a string. Room unread counts come from `/api/chat/rooms/unread-summary` (`/rooms` has none).
 
-**Next on Android (suggested):** 2.5 bands, or Block and Flag on other members' profiles (`TODO.md`). Left in 2.7: images and videos in chat, joining or creating rooms.
+**Next step options (end of 2026-11-28; suggested order: 1, then 2):**
+1. **Block and Flag, plus tightening DMs** (small to medium; needed before release, as Play and the App Store expect blocking and reporting in apps with user content). On other members' profiles (`UserProfileScreen`): Block (`POST /api/friends/block/:id`) and Flag (the web's flag dialog on `PublicProfilePage.vue`), and a Blocked list on Friends to unblock (`GET /api/friends/blocked`, `DELETE /api/friends/block/:id`). Backend: `POST /api/chat/dm` lets anyone message any account; limit it to Greywire users on Greywire and refuse blocked pairs.
+2. **2.5 Bands** (large): create a band, invite by link and email, members, band sessions. Band creation hits the free-tier paywall (402, like session uploads).
+3. **Chat extras** (medium): show images and videos instead of placeholders, send photos, join or create rooms.
+4. **Sessions extras, 2.3/2.4** (medium to large): comments and share links on sessions, or recording in the app.
+5. **Test environment** (small): add `admin_access` to `breakroom_test` so admin features can be tested; decide whether your own messages should count as unread.
+6. **iPhone catch-up** (on the Mac): 2.2 upload/delete, 2.7 live chat, 2.8 Find, 2.9/2.10 Profile and Settings (notes for each are above).
+7. **Release preparation** (`TODO.md`): Greywire's own upload key, push notifications, BreakTest E2E tests.
 
 **iPhone still to match:** 2.2 upload and delete (and the paywall on a 402), 2.8 Find (use `/api/friends/find`), 2.7 live chat (socket, typing, live unread counts, Message from Friends), and all of 2.9/2.10: the Profile tab with editing, other members' profiles from Friends, and Settings.
 
@@ -48,6 +55,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 - To start it: start Docker Desktop, then from `../Breakroom` run `docker compose --env-file .env.test -f docker-compose.test.yml up -d --build backend-test`; start the `Pixel_9_API_35` emulator.
 - The test backend stores uploads in the real S3 bucket (`prosaurus-breakroom-uploads`), so delete test sessions afterwards (deleting removes the S3 files).
 - `testadmin` has a pending friend request to `testuser` (sent 2026-11-26), handy for opening a profile from Friends.
+- Everything was shut down at the end of 2026-11-28 (emulator, test backend, Docker Desktop).
 - Both `testuser` and `testadmin` are in the Greywire default rooms (General 37, Gear and Tone 38, Gigs and Bands 39) since 2026-11-28. A Socket.IO test client (signs in as testuser; `listen`, `type`, `badges`) was used for live chat tests; it lived in the session scratchpad, so recreate it with `npm install socket.io-client` if needed.
 - Accounts: `testuser` holds test pedal `00000000000000A1` (member, no limits); `testadmin` is a Greywire user without a pedal (free tier: 3 band + 3 solo sessions), handy for testing the paywall. Test account `gwtest073722` exists. `npx ts-node database/setup.ts` in BreakTest resets everything.
 
