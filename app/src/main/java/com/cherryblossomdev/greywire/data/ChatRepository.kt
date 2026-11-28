@@ -8,6 +8,9 @@ import com.cherryblossomdev.greywire.network.ChatRoomsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
 import com.cherryblossomdev.greywire.network.SendMessageRequest
 import com.cherryblossomdev.greywire.network.SocketManager
+import com.cherryblossomdev.greywire.network.ChatRoom
+import com.cherryblossomdev.greywire.network.StartDmRequest
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.cherryblossomdev.greywire.network.UnreadRoom
 
 // Chat: messages load over REST when a room opens and on "Load earlier
@@ -23,6 +26,22 @@ class ChatRepository(
 
     suspend fun getUnreadSummary(): AuthResult<List<UnreadRoom>> =
         authedCall(tokenManager, "Couldn't load unread counts") { api.getUnreadSummary(it) }
+
+    /** The conversation with a user (made the first time), to open in the Chat tab. */
+    suspend fun startDm(userId: Int): AuthResult<ChatRoom> =
+        when (val result = authedCall(tokenManager, "Couldn't open the conversation") {
+            api.startDm(it, StartDmRequest(userId))
+        }) {
+            is AuthResult.Success -> result.data.room?.let { AuthResult.Success(it) }
+                ?: AuthResult.Error("Couldn't open the conversation")
+            is AuthResult.Error -> result
+        }
+
+    /**
+     * A conversation for the Chat tab to open when it next shows (set by
+     * "Message" on Friends, which then switches tabs).
+     */
+    val pendingOpen = MutableStateFlow<ChatRoom?>(null)
 
     suspend fun getDms(): AuthResult<ChatDmsResponse> =
         authedCall(tokenManager, "Couldn't load your messages") { api.getDms(it) }

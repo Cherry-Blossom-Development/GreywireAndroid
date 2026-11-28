@@ -405,6 +405,15 @@ fun ChatScreen(viewModel: ChatViewModel, repository: ChatRepository, onSessionEx
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }
+    // "Message" on Friends: open that conversation
+    val pending by repository.pendingOpen.collectAsState()
+    LaunchedEffect(pending) {
+        pending?.let {
+            repository.pendingOpen.value = null
+            viewModel.selectSection(ChatSection.Messages)
+            viewModel.open(it)
+        }
+    }
 
     val openRoom = uiState.openRoom
     if (openRoom != null) {

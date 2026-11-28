@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cherryblossomdev.greywire.data.AuthResult
+import com.cherryblossomdev.greywire.data.ChatRepository
 import com.cherryblossomdev.greywire.data.FriendsRepository
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import com.cherryblossomdev.greywire.network.FriendUser
 import com.cherryblossomdev.greywire.ui.components.EmptyStateCard
 import com.cherryblossomdev.greywire.ui.components.popupTestTags
@@ -105,15 +107,43 @@ data class FriendsUiState(
     val found: List<FriendUser> = emptyList(),
     val isSearching: Boolean = false,
     /** Find: people whose request is being sent. */
-    val sending: Set<Int> = emptySet()
+    val sending: Set<Int> = emptySet(),
+    /** The friend whose conversation is being opened. */
+    val openingDm: Int? = null,
+    /** Set once a conversation is ready in ChatRepository.pendingOpen; the screen then switches to Chat. */
+    val dmReady: Boolean = false
 )
 
-class FriendsViewModel(private val repository: FriendsRepository) : ViewModel() {
+class FriendsViewModel(
+    private val repository: FriendsRepository,
+    private val chatRepository: ChatRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FriendsUiState())
     val uiState: StateFlow<FriendsUiState> = _uiState
 
     private var searchJob: Job? = null
+
+    /** Opens (or starts) the conversation with a friend, for the Chat tab. */
+    fun message(friend: FriendUser) {
+        if (_uiState.value.openingDm != null) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(openingDm = friend.id, errorMessage = null)
+            val result = chatRepository.startDm(friend.id)
+            val state = _uiState.value.copy(openingDm = null)
+            _uiState.value = when (result) {
+                is AuthResult.Success -> {
+                    chatRepository.pendingOpen.value = result.data
+                    state.copy(dmReady = true)
+                }
+                is AuthResult.Error -> if (result.unauthorized) state.copy(sessionExpired = true) else state.copy(errorMessage = result.message)
+            }
+        }
+    }
+
+    fun onDmShown() {
+        _uiState.value = _uiState.value.copy(dmReady = false)
+    }
 
     fun selectSection(section: FriendsSection) {
         _uiState.value = _uiState.value.copy(section = section)
@@ -239,9 +269,17 @@ fun FriendsScreen(
     viewModel: FriendsViewModel,
     /** Opens a person's profile, by handle. */
     onOpenProfile: (String) -> Unit,
+    /** Switches to the Chat tab, which opens ChatRepository.pendingOpen. */
+    onOpenChat: () -> Unit,
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(uiState.dmReady) {
+        if (uiState.dmReady) {
+            viewModel.onDmShown()
+            onOpenChat()
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(uiState.sessionExpired) {
@@ -280,7 +318,7 @@ fun FriendsScreen(
                 ) {
                     uiState.errorMessage?.let { ErrorText(it, Modifier.testTag("friends-error")) }
                     when (uiState.section) {
-                        FriendsSection.Friends -> FriendsList(uiState.friends, onOpenProfile, viewModel::remove)
+                        FriendsSection.Friends -> FriendsList(uiState.friends, uiState.openingDm, onOpenProfile, viewModel::message, viewModel::remove)
                         FriendsSection.Requests -> RequestsList(
                             uiState.requests, uiState.sent,
                             onOpenProfile = onOpenProfile,
@@ -303,7 +341,13 @@ fun FriendsScreen(
 }
 
 @Composable
-private fun FriendsList(friends: List<FriendUser>, onOpenProfile: (String) -> Unit, onRemove: (FriendUser) -> Unit) {
+private fun FriendsList(
+    friends: List<FriendUser>,
+    openingDm: Int?,
+    onOpenProfile: (String) -> Unit,
+    onMessage: (FriendUser) -> Unit,
+    onRemove: (FriendUser) -> Unit
+) {
     if (friends.isEmpty()) {
         EmptyStateCard(
             "No friends yet",
@@ -316,6 +360,17 @@ private fun FriendsList(friends: List<FriendUser>, onOpenProfile: (String) -> Un
     friends.forEach { friend ->
         var confirmRemove by remember { mutableStateOf(false) }
         PersonCard(friend, online = friend.isOnline, testTag = "friend-${friend.id}", onClick = { onOpenProfile(friend.handle) }) {
+            IconButton(
+                onClick = { onMessage(friend) },
+                enabled = openingDm == null,
+                modifier = Modifier.testTag("message-friend-${friend.id}")
+            ) {
+                if (openingDm == friend.id) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = GreywireCopper, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Message ${friend.handle}", tint = GreywireCopper, modifier = Modifier.size(20.dp))
+                }
+            }
             IconButton(onClick = { confirmRemove = true }, modifier = Modifier.testTag("remove-friend-${friend.id}")) {
                 Icon(Icons.Filled.Close, contentDescription = "Remove ${friend.handle}", tint = GreywireMuted, modifier = Modifier.size(16.dp))
             }

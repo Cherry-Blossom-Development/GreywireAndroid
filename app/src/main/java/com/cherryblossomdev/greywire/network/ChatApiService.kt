@@ -56,6 +56,11 @@ data class ChatMessagesResponse(
     val hasMore: Boolean = false
 )
 
+data class StartDmRequest(val userId: Int)
+
+/** POST /dm's answer: the conversation (existing or new) with its partner. */
+data class StartDmResponse(val room: ChatRoom? = null)
+
 /** A room or DM with unread messages, from /rooms/unread-summary. */
 data class UnreadRoom(
     val id: Int,
@@ -75,6 +80,10 @@ interface ChatApiService {
     /** Rooms and DMs with unread messages (rooms from /rooms don't carry counts). */
     @GET("api/chat/rooms/unread-summary")
     suspend fun getUnreadSummary(@Header("Authorization") token: String): Response<List<UnreadRoom>>
+
+    /** Opens the direct message conversation with a user, creating it the first time. */
+    @POST("api/chat/dm")
+    suspend fun startDm(@Header("Authorization") token: String, @Body body: StartDmRequest): Response<StartDmResponse>
 
     @GET("api/chat/dms")
     suspend fun getDms(@Header("Authorization") token: String): Response<ChatDmsResponse>

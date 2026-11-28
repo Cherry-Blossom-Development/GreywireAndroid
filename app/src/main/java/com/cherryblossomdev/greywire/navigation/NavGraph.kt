@@ -237,10 +237,11 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                 ChatScreen(viewModel = viewModel, repository = deps.chatRepository, onSessionExpired = ::performLogout)
             }
             composable(Screen.Friends.route) {
-                val viewModel = remember { FriendsViewModel(deps.friendsRepository) }
+                val viewModel = remember { FriendsViewModel(deps.friendsRepository, deps.chatRepository) }
                 FriendsScreen(
                     viewModel = viewModel,
                     onOpenProfile = { navController.navigate(Screen.UserProfile.route(it)) },
+                    onOpenChat = { selectTab(GreywireTab.Chat) },
                     onSessionExpired = ::performLogout
                 )
             }
