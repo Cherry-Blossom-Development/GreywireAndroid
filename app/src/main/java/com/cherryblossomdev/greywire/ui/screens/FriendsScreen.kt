@@ -84,10 +84,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 // The Friends tab (roadmap 2.8): friends with online status, incoming
-// requests (accept or decline), sent requests (cancel), and Find, which
-// searches for people to add (GET /api/friends/find) and sends requests.
+// requests (accept or decline), sent requests (cancel), Find, which
+// searches for people to add (GET /api/friends/find) and sends requests,
+// and Blocked, the people you've blocked, to unblock them (as the web's
+// Friends page). Blocking is done from a person's profile.
 
-enum class FriendsSection(val label: String) { Friends("Friends"), Requests("Requests"), Find("Find") }
+enum class FriendsSection(val label: String) { Friends("Friends"), Requests("Requests"), Find("Find"), Blocked("Blocked") }
 
 /** The shortest search the backend accepts. */
 private const val MIN_FIND_LENGTH = 2
@@ -96,6 +98,7 @@ data class FriendsUiState(
     val friends: List<FriendUser> = emptyList(),
     val requests: List<FriendUser> = emptyList(),
     val sent: List<FriendUser> = emptyList(),
+    val blocked: List<FriendUser> = emptyList(),
     val section: FriendsSection = FriendsSection.Friends,
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
@@ -207,7 +210,8 @@ class FriendsViewModel(
             val friends = async { repository.getFriends() }
             val requests = async { repository.getRequests() }
             val sent = async { repository.getSent() }
-            val results = listOf(friends.await(), requests.await(), sent.await())
+            val blocked = async { repository.getBlocked() }
+            val results = listOf(friends.await(), requests.await(), sent.await(), blocked.await())
 
             if (results.any { it is AuthResult.Error && it.unauthorized }) {
                 _uiState.value = _uiState.value.copy(isLoading = false, sessionExpired = true)
@@ -218,6 +222,7 @@ class FriendsViewModel(
                 friends = (friends.await() as? AuthResult.Success)?.data?.friends ?: state.friends,
                 requests = (requests.await() as? AuthResult.Success)?.data?.requests ?: state.requests,
                 sent = (sent.await() as? AuthResult.Success)?.data?.sent ?: state.sent,
+                blocked = (blocked.await() as? AuthResult.Success)?.data?.blocked ?: state.blocked,
                 isLoading = false,
                 hasLoaded = true,
                 errorMessage = results.filterIsInstance<AuthResult.Error>().firstOrNull()?.message
@@ -245,6 +250,10 @@ class FriendsViewModel(
 
     fun remove(friend: FriendUser) = act({ repository.remove(friend.id) }) { state ->
         state.copy(friends = state.friends.filterNot { it.id == friend.id })
+    }
+
+    fun unblock(person: FriendUser) = act({ repository.unblock(person.id) }) { state ->
+        state.copy(blocked = state.blocked.filterNot { it.id == person.id })
     }
 
     /** Runs [call]; on success applies [onSuccess] to the state, otherwise shows the error. */
@@ -294,7 +303,8 @@ fun FriendsScreen(
                 options = listOf(
                     SectionOption(FriendsSection.Friends, "Friends", testTag = "friends-section-friends"),
                     SectionOption(FriendsSection.Requests, "Requests", badge = uiState.requests.size, testTag = "friends-section-requests"),
-                    SectionOption(FriendsSection.Find, "Find", testTag = "friends-section-find")
+                    SectionOption(FriendsSection.Find, "Find", testTag = "friends-section-find"),
+                    SectionOption(FriendsSection.Blocked, "Blocked", testTag = "friends-section-blocked")
                 ),
                 selected = uiState.section,
                 onSelect = viewModel::selectSection
@@ -332,6 +342,7 @@ fun FriendsScreen(
                             onOpenProfile = onOpenProfile,
                             onAdd = viewModel::sendRequest
                         )
+                        FriendsSection.Blocked -> BlockedList(uiState.blocked, onOpenProfile, viewModel::unblock)
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -522,6 +533,34 @@ private fun FindPeople(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun BlockedList(
+    blocked: List<FriendUser>,
+    onOpenProfile: (String) -> Unit,
+    onUnblock: (FriendUser) -> Unit
+) {
+    if (blocked.isEmpty()) {
+        EmptyStateCard(
+            "No one blocked",
+            "To block someone, open their profile and tap Block. They won't be able to message you or send you friend requests."
+        )
+        return
+    }
+    Eyebrow(countLabel(blocked.size, "blocked person", "blocked people"))
+    Spacer(Modifier.height(2.dp))
+    blocked.forEach { person ->
+        PersonCard(person, testTag = "blocked-${person.id}", onClick = { onOpenProfile(person.handle) }) {
+            GreywireGhostButton(
+                onClick = { onUnblock(person) },
+                modifier = Modifier.testTag("unblock-${person.id}")
+            ) {
+                Text("Unblock")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
