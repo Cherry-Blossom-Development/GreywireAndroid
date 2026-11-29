@@ -25,7 +25,10 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 - **Not deployed yet:** `a0f2915` (2026-11-29): `POST /api/chat/dm` refuses blocked pairs (403, either kind of block, either way) and, on Greywire, accounts that aren't Greywire users (404); sending in a DM room (REST text, image, video, socket `send_message`) is refused after a block. New `backend/utilities/blocks.js`. Tested on the test backend. The app works without it (only DMs stay open between blocked people).
 
-**Waiting on Dallas:** deploying `a0f2915`, then picking the next step. Suggested: 2.5 Bands.
+**Where we stopped (end of 2026-11-29):** Block and Flag is finished on Android and everything is pushed. Two questions are open for Dallas, asked at the end of the session:
+1. **Deploy `a0f2915` to production now?** It's small and the app works without it (until it's out, blocked people can still DM each other).
+2. **Fix chat-send room membership first and deploy it together?** The sends only check that the room exists (`TODO.md`, "Chat sends don't check room membership"). It's a real hole, so it could go out in the same deploy.
+After that, the agreed order continues with **2.5 Bands** (option 2 below).
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
@@ -59,7 +62,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 - To start it: start Docker Desktop, then from `../Breakroom` run `docker compose --env-file .env.test -f docker-compose.test.yml up -d --build backend-test`; start the `Pixel_9_API_35` emulator.
 - The test backend stores uploads in the real S3 bucket (`prosaurus-breakroom-uploads`), so delete test sessions afterwards (deleting removes the S3 files).
 - `testadmin` has a pending friend request to `testuser` (sent 2026-11-26), handy for opening a profile from Friends.
-- Everything was shut down at the end of 2026-11-28 (emulator, test backend, Docker Desktop).
+- Everything was shut down at the end of 2026-11-29 (emulator, test backend, Docker Desktop). testadmin's pending friend request to testuser was restored after the block tests. The block tests left a few flags from testadmin on testuser in `breakroom_test`'s `content_flags` (harmless).
 - Both `testuser` and `testadmin` are in the Greywire default rooms (General 37, Gear and Tone 38, Gigs and Bands 39) since 2026-11-28. A Socket.IO test client (signs in as testuser; `listen`, `type`, `badges`) was used for live chat tests; it lived in the session scratchpad, so recreate it with `npm install socket.io-client` if needed.
 - Accounts: `testuser` holds test pedal `00000000000000A1` (member, no limits); `testadmin` is a Greywire user without a pedal (free tier: 3 band + 3 solo sessions), handy for testing the paywall. Test account `gwtest073722` exists. `npx ts-node database/setup.ts` in BreakTest resets everything.
 
