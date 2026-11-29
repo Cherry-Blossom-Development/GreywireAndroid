@@ -24,7 +24,9 @@ data class FriendUser(
     /** Friends list only. */
     @SerializedName("is_online") val isOnline: Boolean = false,
     /** Requests only. */
-    @SerializedName("requested_at") val requestedAt: String? = null
+    @SerializedName("requested_at") val requestedAt: String? = null,
+    /** Blocked list only. */
+    @SerializedName("blocked_at") val blockedAt: String? = null
 ) {
     val displayName: String
         get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifEmpty { handle }
@@ -35,6 +37,8 @@ data class FriendsListResponse(val friends: List<FriendUser> = emptyList())
 data class FriendRequestsResponse(val requests: List<FriendUser> = emptyList())
 
 data class SentRequestsResponse(val sent: List<FriendUser> = emptyList())
+
+data class BlockedUsersResponse(val blocked: List<FriendUser> = emptyList())
 
 data class FindUsersResponse(val users: List<FriendUser> = emptyList())
 
@@ -72,6 +76,20 @@ interface FriendsApiService {
 
     @DELETE("api/friends/{userId}")
     suspend fun remove(@Header("Authorization") token: String, @Path("userId") userId: Int): Response<MessageResponse>
+
+    /** People you've blocked, newest first. */
+    @GET("api/friends/blocked")
+    suspend fun getBlocked(@Header("Authorization") token: String): Response<BlockedUsersResponse>
+
+    /**
+     * Blocks someone: removes any friendship or request between you, keeps
+     * them out of Find, and stops direct messages either way.
+     */
+    @POST("api/friends/block/{userId}")
+    suspend fun block(@Header("Authorization") token: String, @Path("userId") userId: Int): Response<MessageResponse>
+
+    @DELETE("api/friends/block/{userId}")
+    suspend fun unblock(@Header("Authorization") token: String, @Path("userId") userId: Int): Response<MessageResponse>
 
     /** Clears the "new requests" badge on the web and in Prosaurus. */
     @POST("api/friends/mark-seen")

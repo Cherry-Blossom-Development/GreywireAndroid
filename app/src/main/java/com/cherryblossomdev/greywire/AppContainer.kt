@@ -5,6 +5,7 @@ import com.cherryblossomdev.greywire.data.AuthRepository
 import com.cherryblossomdev.greywire.data.BillingRepository
 import com.cherryblossomdev.greywire.data.ChatRepository
 import com.cherryblossomdev.greywire.data.FriendsRepository
+import com.cherryblossomdev.greywire.data.ModerationRepository
 import com.cherryblossomdev.greywire.data.GreywireRepository
 import com.cherryblossomdev.greywire.data.ProfileRepository
 import com.cherryblossomdev.greywire.data.SessionsRepository
@@ -29,6 +30,7 @@ class AppContainer(context: Context) {
     val chatRepository by lazy { ChatRepository(RetrofitClient.chatApiService, tokenManager, socketManager) }
     val sessionsRepository by lazy { SessionsRepository(RetrofitClient.sessionsApiService, RetrofitClient.sessionsUploadApiService, tokenManager) }
     val friendsRepository by lazy { FriendsRepository(RetrofitClient.friendsApiService, tokenManager) }
+    val moderationRepository by lazy { ModerationRepository(RetrofitClient.moderationApiService, tokenManager) }
     val settingsRepository by lazy { SettingsRepository(RetrofitClient.settingsApiService, tokenManager) }
     val profileRepository by lazy { ProfileRepository(RetrofitClient.profileApiService, RetrofitClient.profileUploadApiService, tokenManager) }
 }

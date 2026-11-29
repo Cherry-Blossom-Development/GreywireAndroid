@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.data
 
+import com.cherryblossomdev.greywire.network.BlockedUsersResponse
 import com.cherryblossomdev.greywire.network.FindUsersResponse
 import com.cherryblossomdev.greywire.network.FriendRequestsResponse
 import com.cherryblossomdev.greywire.network.FriendsApiService
@@ -37,6 +38,15 @@ class FriendsRepository(
 
     suspend fun remove(userId: Int): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't remove the friend") { api.remove(it, userId) }
+
+    suspend fun getBlocked(): AuthResult<BlockedUsersResponse> =
+        authedCall(tokenManager, "Couldn't load blocked people") { api.getBlocked(it) }
+
+    suspend fun block(userId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't block this person") { api.block(it, userId) }
+
+    suspend fun unblock(userId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't unblock this person") { api.unblock(it, userId) }
 
     suspend fun markSeen(): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't mark requests seen") { api.markSeen(it) }
