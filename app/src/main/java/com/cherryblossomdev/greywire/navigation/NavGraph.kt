@@ -247,7 +247,7 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
             }
             composable(Screen.UserProfile.route) { entry ->
                 val handle = entry.arguments?.getString("handle").orEmpty()
-                val viewModel = remember { UserProfileViewModel(deps.profileRepository, handle) }
+                val viewModel = remember { UserProfileViewModel(deps.profileRepository, deps.friendsRepository, deps.moderationRepository, handle) }
                 UserProfileScreen(
                     viewModel = viewModel,
                     handle = handle,
