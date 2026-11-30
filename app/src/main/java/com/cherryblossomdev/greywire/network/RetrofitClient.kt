@@ -113,6 +113,8 @@ object RetrofitClient {
 
     val sessionsApiService: SessionsApiService = retrofit.create(SessionsApiService::class.java)
 
+    val bandsApiService: BandsApiService = retrofit.create(BandsApiService::class.java)
+
     val profileApiService: ProfileApiService = retrofit.create(ProfileApiService::class.java)
     val settingsApiService: SettingsApiService = retrofit.create(SettingsApiService::class.java)
 

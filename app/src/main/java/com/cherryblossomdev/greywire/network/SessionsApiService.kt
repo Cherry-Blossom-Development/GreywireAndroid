@@ -76,9 +76,15 @@ data class SessionResponse(val session: Session? = null)
 data class Band(
     val id: Int,
     val name: String,
+    val description: String? = null,
     /** "active" or "invited". */
-    val status: String? = null
-)
+    val status: String? = null,
+    /** "owner" or "member". */
+    val role: String? = null,
+    @SerializedName("member_count") val memberCount: Int = 0
+) {
+    val isInvite: Boolean get() = status == "invited"
+}
 
 data class BandsResponse(val bands: List<Band> = emptyList())
 
