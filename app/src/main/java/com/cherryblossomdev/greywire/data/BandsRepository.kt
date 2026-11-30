@@ -13,6 +13,9 @@ class BandsRepository(
     private val api: BandsApiService,
     private val tokenManager: TokenManager
 ) {
+    /** The signed-in user's handle, to find them in a band's members. */
+    fun myHandle(): String? = tokenManager.getUsername()
+
     suspend fun getBand(bandId: Int): AuthResult<BandDetailResponse> =
         authedCall(tokenManager, "Couldn't load the band") { api.getBand(it, bandId) }
 

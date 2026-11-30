@@ -224,11 +224,14 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
             }
 
             composable(Screen.Sessions.route) {
-                val viewModel = remember { SessionsViewModel(deps.sessionsRepository) }
+                val viewModel = remember { SessionsViewModel(deps.sessionsRepository, deps.bandsRepository) }
                 SessionsScreen(
                     viewModel = viewModel,
                     repository = deps.sessionsRepository,
+                    bandsRepository = deps.bandsRepository,
+                    friendsRepository = deps.friendsRepository,
                     onShowPaywall = ::showPaywall,
+                    onOpenProfile = { navController.navigate(Screen.UserProfile.route(it)) },
                     onSessionExpired = ::performLogout
                 )
             }

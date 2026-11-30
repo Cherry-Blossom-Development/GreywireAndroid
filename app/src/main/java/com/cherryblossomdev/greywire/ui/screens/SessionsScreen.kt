@@ -62,7 +62,10 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.cherryblossomdev.greywire.data.AuthResult
+import com.cherryblossomdev.greywire.data.BandsRepository
+import com.cherryblossomdev.greywire.data.FriendsRepository
 import com.cherryblossomdev.greywire.data.SessionsRepository
+import com.cherryblossomdev.greywire.network.Band
 import com.cherryblossomdev.greywire.network.Session
 import com.cherryblossomdev.greywire.network.formatDuration
 import com.cherryblossomdev.greywire.ui.components.EmptyStateCard
@@ -99,13 +102,23 @@ import java.util.Locale
 // The Sessions tab (roadmap 2.2 and 2.4, in part): the user's recordings and
 // their bandmates', playback, 1-10 ratings, uploading (SessionUploadScreen)
 // and deleting your own. A session and the upload form open inside the tab,
-// as on iOS. Recording, comments and sharing come later.
+// as on iOS. Recording, comments and sharing come later. The Bands section
+// (roadmap 2.5, BandsScreen.kt) lists the user's bands and invites; a band
+// and the create form also open inside the tab.
 
-enum class SessionsSection { Mine, Band }
+enum class SessionsSection { Mine, Band, Bands }
 
 data class SessionsUiState(
     val mySessions: List<Session> = emptyList(),
     val bandSessions: List<Session> = emptyList(),
+    /** The user's bands and pending invites. */
+    val bands: List<Band> = emptyList(),
+    /** Invites being accepted or declined (band ids). */
+    val answering: Set<Int> = emptySet(),
+    /** The band being shown, if any. */
+    val openBandId: Int? = null,
+    /** The create-a-band form is showing. */
+    val isBandFormOpen: Boolean = false,
     val section: SessionsSection = SessionsSection.Mine,
     /** The session being shown, if any. */
     val openSession: Session? = null,
@@ -119,7 +132,10 @@ data class SessionsUiState(
     val sessionExpired: Boolean = false
 )
 
-class SessionsViewModel(private val repository: SessionsRepository) : ViewModel() {
+class SessionsViewModel(
+    private val repository: SessionsRepository,
+    private val bandsRepository: BandsRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SessionsUiState())
     val uiState: StateFlow<SessionsUiState> = _uiState
@@ -151,6 +167,43 @@ class SessionsViewModel(private val repository: SessionsRepository) : ViewModel(
         if (uploaded) load()
     }
 
+    fun openBand(bandId: Int) {
+        _uiState.value = _uiState.value.copy(openBandId = bandId)
+    }
+
+    /** Back from a band (or it was deleted or left): reload the lists. */
+    fun closeBand() {
+        _uiState.value = _uiState.value.copy(openBandId = null)
+        load()
+    }
+
+    fun openBandForm() {
+        _uiState.value = _uiState.value.copy(isBandFormOpen = true)
+    }
+
+    /** Back from the create form; a new band opens straight away. */
+    fun closeBandForm(createdBandId: Int?) {
+        _uiState.value = _uiState.value.copy(isBandFormOpen = false, openBandId = createdBandId ?: _uiState.value.openBandId)
+        if (createdBandId != null) load()
+    }
+
+    /** Accepts or declines an invite, then reloads (an accepted band's recordings show up too). */
+    fun answerInvite(band: Band, accept: Boolean) {
+        if (band.id in _uiState.value.answering) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(answering = _uiState.value.answering + band.id, errorMessage = null)
+            val result = bandsRepository.answerInvite(band.id, accept)
+            _uiState.value = _uiState.value.copy(answering = _uiState.value.answering - band.id)
+            when (result) {
+                is AuthResult.Success -> load()
+                is AuthResult.Error -> _uiState.value = _uiState.value.copy(
+                    sessionExpired = result.unauthorized,
+                    errorMessage = result.message
+                )
+            }
+        }
+    }
+
     fun onSessionExpired() {
         _uiState.value = _uiState.value.copy(sessionExpired = true)
     }
@@ -160,7 +213,8 @@ class SessionsViewModel(private val repository: SessionsRepository) : ViewModel(
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val mine = async { repository.getSessions() }
             val band = async { repository.getBandMemberSessions() }
-            val results = listOf(mine.await(), band.await())
+            val bands = async { repository.getBands() }
+            val results = listOf(mine.await(), band.await(), bands.await())
 
             if (results.any { it is AuthResult.Error && it.unauthorized }) {
                 _uiState.value = _uiState.value.copy(isLoading = false, sessionExpired = true)
@@ -170,6 +224,7 @@ class SessionsViewModel(private val repository: SessionsRepository) : ViewModel(
             _uiState.value = state.copy(
                 mySessions = (mine.await() as? AuthResult.Success)?.data?.sessions ?: state.mySessions,
                 bandSessions = (band.await() as? AuthResult.Success)?.data?.sessions ?: state.bandSessions,
+                bands = (bands.await() as? AuthResult.Success)?.data?.bands ?: state.bands,
                 isLoading = false,
                 hasLoaded = true,
                 errorMessage = results.filterIsInstance<AuthResult.Error>().firstOrNull()?.message
@@ -247,7 +302,10 @@ class SessionDetailViewModel(
 fun SessionsScreen(
     viewModel: SessionsViewModel,
     repository: SessionsRepository,
+    bandsRepository: BandsRepository,
+    friendsRepository: FriendsRepository,
     onShowPaywall: (String) -> Unit,
+    onOpenProfile: (String) -> Unit,
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -259,6 +317,7 @@ fun SessionsScreen(
     }
 
     val openSession = uiState.openSession
+    val openBandId = uiState.openBandId
     if (uiState.isUploadOpen) {
         val uploadViewModel = remember { SessionUploadViewModel(repository, context.cacheDir) }
         DisposableEffect(uploadViewModel) { onDispose { uploadViewModel.discard() } }
@@ -281,6 +340,36 @@ fun SessionsScreen(
             onBack = viewModel::close,
             onSessionExpired = viewModel::onSessionExpired
         )
+    } else if (uiState.isBandFormOpen) {
+        BackHandler { viewModel.closeBandForm(createdBandId = null) }
+        val formViewModel = remember { BandFormViewModel(bandsRepository) }
+        BandFormScreen(
+            formViewModel,
+            onBack = { viewModel.closeBandForm(createdBandId = null) },
+            onSaved = { viewModel.closeBandForm(createdBandId = it.id) },
+            onShowPaywall = onShowPaywall,
+            onSessionExpired = viewModel::onSessionExpired
+        )
+    } else if (openBandId != null) {
+        val bandId: Int = openBandId
+        BackHandler(onBack = viewModel::closeBand)
+        val bandViewModel = remember(bandId) { BandDetailViewModel(bandsRepository, friendsRepository, bandId) }
+        val mineIds = uiState.mySessions.map { it.id }.toSet()
+        // The band's recordings: the user's own and their bandmates'
+        val recordings = (uiState.mySessions + uiState.bandSessions)
+            .filter { it.bandId == bandId }
+            .distinctBy { it.id }
+            .sortedByDescending { it.uploadedAt }
+        BandDetailScreen(
+            viewModel = bandViewModel,
+            repository = bandsRepository,
+            recordings = recordings,
+            onBack = viewModel::closeBand,
+            onGone = viewModel::closeBand,
+            onOpenSession = { viewModel.open(it, isMine = it.id in mineIds) },
+            onOpenProfile = onOpenProfile,
+            onSessionExpired = viewModel::onSessionExpired
+        )
     } else {
         SessionsListScreen(uiState, viewModel)
     }
@@ -296,7 +385,8 @@ private fun SessionsListScreen(uiState: SessionsUiState, viewModel: SessionsView
             GreywireSectionPicker(
                 options = listOf(
                     SectionOption(SessionsSection.Mine, "My Sessions", badge = uiState.mySessions.size, testTag = "sessions-section-mine"),
-                    SectionOption(SessionsSection.Band, "Band", badge = uiState.bandSessions.size, testTag = "sessions-section-band")
+                    SectionOption(SessionsSection.Band, "Band", badge = uiState.bandSessions.size, testTag = "sessions-section-band"),
+                    SectionOption(SessionsSection.Bands, "Bands", badge = uiState.bands.size, testTag = "sessions-section-bands")
                 ),
                 selected = uiState.section,
                 onSelect = viewModel::selectSection,
@@ -349,6 +439,13 @@ private fun SessionsListScreen(uiState: SessionsUiState, viewModel: SessionsView
                             Spacer(Modifier.height(8.dp))
                         }
                     }
+                    SessionsSection.Bands -> BandsSection(
+                        bands = uiState.bands,
+                        answering = uiState.answering,
+                        onCreate = viewModel::openBandForm,
+                        onOpen = { viewModel.openBand(it.id) },
+                        onAnswer = viewModel::answerInvite
+                    )
                 }
             }
         }
@@ -365,7 +462,7 @@ private fun UploadButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun SessionRow(session: Session, showUploader: Boolean, onClick: () -> Unit) {
+internal fun SessionRow(session: Session, showUploader: Boolean, onClick: () -> Unit) {
     GreywireCard(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
