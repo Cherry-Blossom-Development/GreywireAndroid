@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.navigation
 
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -224,7 +225,9 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
             }
 
             composable(Screen.Sessions.route) {
-                val viewModel = remember { SessionsViewModel(deps.sessionsRepository, deps.bandsRepository) }
+                // Scoped to the tab's back stack entry, so an open band, session or form
+                // is still there after a screen on top (a profile, the paywall)
+                val viewModel = viewModel { SessionsViewModel(deps.sessionsRepository, deps.bandsRepository) }
                 SessionsScreen(
                     viewModel = viewModel,
                     repository = deps.sessionsRepository,
