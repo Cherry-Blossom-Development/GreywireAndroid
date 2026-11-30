@@ -16,8 +16,8 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 - **Two block systems (backend and web).** The friends block (`friends.status = 'blocked'`, `/api/friends/block`) cuts the connection and shows in the Blocked lists; the moderation block (`user_blocks`, `/api/moderation/block`) reports the person to admins and does nothing else. The apps use the friends block (decided 2026-11-29), but the web's profile page and chat menus use the moderation block, so a block made there doesn't show in the app's Blocked list. Both stop DMs since 2026-11-29 (`backend/utilities/blocks.js`). Consider making the web use the friends block too, or one block that does both.
 - **Blocked people's messages in shared rooms.** Blocking stops DMs, but a blocked person's messages still show in rooms you share (General and so on), in the apps and on the web. Apple's guideline 1.2 expects blocking to hide their content; hide them in the room view (both apps), at least with a "Blocked message" stand-in.
+- **Typing events aren't checked (backend).** The socket's `typing_start` / `typing_stop` are relayed to a room without checking membership, so anyone could show "typing…" in a room they're not in (nothing is read or saved). Small; check membership as `send_message` does (`backend/utilities/roomAccess.js`).
 - **Flag a chat message.** The web's chat has Flag and Block on each message (`content_type: "chat_message"`); the apps only flag profiles.
-- **Chat sends don't check room membership (backend).** `POST /api/chat/rooms/:id/messages` (and image, video, and the socket's `send_message`) only check that the room exists, not that the sender is in it, so anyone signed in can post to any room by id. Found 2026-11-29; worth fixing before release.
 
 ## Polish
 

@@ -15,7 +15,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-11-28)
+## Where we left off (updated 2026-11-30)
 
 **Done 2026-11-29 on Android:** Block and Flag. Another member's profile has Block (asks first; the friends block, `POST /api/friends/block/:id`, which removes any friendship or request, keeps them out of Find and stops DMs) or Unblock, and Flag (the web's report dialog with an optional reason, `POST /api/moderation/flag` with content type `user`). The Friends tab has a fourth section, Blocked, with Unblock. Decided 2026-11-29: the apps use the friends block, not the web profile's moderation block (which only reports to admins); see `TODO.md`. (2026-11-28: 2.7 live chat finished.)
 
@@ -23,17 +23,14 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 - **Deployed to production 2026-11-28:** `5b941aa` (notification settings), `c139691` (`GET /api/friends/find`), `169c060` (security fix: `/api/user/all` needs a sign-in, and only admins get emails and subscriptions; others get id, handle, names, photo, is_guest) and `1c5e172` (web Find Users uses `/api/friends/find`). Checked on production: `/api/user/all` and `/api/friends/find` answer 401 without a sign-in. Rollback image on the server: `dallascaley/breakroom-backend:rollback-20261120`; the old `index.html` is `~/prosaurus-index.html.bak-20261128`.
 - **Also deployed 2026-11-28 (later):** the web frontend for `1c5e172` (Find Users on the server search), and `c708748` (chat_badge_update for REST messages). Rollback image for the latter: `rollback-20261128` (the image from earlier that day). Checked: both sites load, the new Friends page chunk is served, Socket.IO answers, the protected routes answer 401.
 
-- **Not deployed yet:** `a0f2915` (2026-11-29): `POST /api/chat/dm` refuses blocked pairs (403, either kind of block, either way) and, on Greywire, accounts that aren't Greywire users (404); sending in a DM room (REST text, image, video, socket `send_message`) is refused after a block. New `backend/utilities/blocks.js`. Tested on the test backend. The app works without it (only DMs stay open between blocked people).
+- **Deployed to production 2026-11-30:** `a0f2915` (`POST /api/chat/dm` refuses blocked pairs, 403, and on Greywire accounts that aren't Greywire users, 404; sends in a DM are refused after a block; `backend/utilities/blocks.js`) and `7d14e34` (reading and sending in a room need membership: `GET /api/chat/rooms/:id/messages`, the REST text, image and video sends and the socket's `send_message` answer 403 in a private room or DM you're not in; public and default rooms stay open; `backend/utilities/roomAccess.js`). Tested on the test backend (DM reads and every kind of send by an outsider refused, members and public rooms still work). Rollback image on the server: `dallascaley/breakroom-backend:rollback-20261130`. Checked on production: the sites load, Socket.IO answers, chat routes answer 401 without a sign-in.
 
-**Where we stopped (end of 2026-11-29):** Block and Flag is finished on Android and everything is pushed. Two questions are open for Dallas, asked at the end of the session:
-1. **Deploy `a0f2915` to production now?** It's small and the app works without it (until it's out, blocked people can still DM each other).
-2. **Fix chat-send room membership first and deploy it together?** The sends only check that the room exists (`TODO.md`, "Chat sends don't check room membership"). It's a real hole, so it could go out in the same deploy.
-After that, the agreed order continues with **2.5 Bands** (option 2 below).
+**Where we stopped (2026-11-30):** both backend fixes are deployed. Next, in the agreed order: **2.5 Bands** (option 2 below).
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
 - `admin_access` isn't in `breakroom_test`'s `permissions` table (it was added by hand on production), so no test account is an admin there.
-- `POST /api/chat/dm` checks blocks and Greywire users since `a0f2915` (not friendship: anyone can still DM any Greywire user, as on the web). Chat sends still don't check room membership (`TODO.md`).
+- `POST /api/chat/dm` checks blocks and Greywire users since `a0f2915` (not friendship: anyone can still DM any Greywire user, as on the web). Since `7d14e34`, reading and sending need membership in private rooms and DMs; typing events still aren't checked (`TODO.md`).
 
 **For iPhone (check while matching 2.7 live chat):** the socket handshake needs `X-Site: greywire` (and the token in `auth`), or the backend treats it as Prosaurus. REST sends are also broadcast as `new_message`, so de-duplicate by id. `roomId` in socket events can arrive as a number or a string. Room unread counts come from `/api/chat/rooms/unread-summary` (`/rooms` has none).
 
@@ -183,6 +180,8 @@ Notes:
 ## Log
 
 Newest first. One line per finished step, with the commit.
+
+- 2026-11-30: Backend: chat reads and sends need room membership (`7d14e34`, new `utilities/roomAccess.js`); deployed to production with `a0f2915` (DM blocks).
 
 - 2026-11-28: 2.7 Android finished: typing indicators (`7d49043`), live unread counts on rooms (`7f8d196`) and Message from Friends (`94e0ef6`); backend `c708748` (badge updates for REST messages, deployed the same day). Security fix deployed: `/api/user/all` (Breakroom `169c060`), and the web's Find Users moved to `/api/friends/find` (`1c5e172`, frontend deployed the same day). Tested against the test backend with a Socket.IO test client signed in as testuser: typing both ways (the app's start, and its stop after 3 s); Gear and Tone's badge going 1 to 3 as testuser posted, and clearing after opening the room; Message on testuser opening an empty DM, a message sent there, and the DM listed under Messages. Test data: testuser's pending invites to the three Greywire rooms were accepted (so testuser is in them now); the friendship made for the test was removed and testadmin's request to testuser sent again; test messages deleted (an empty DM between them remains).
 - 2026-11-27: 2.7 Android: live updates over Socket.IO (`7d46dc2`). Tested on the emulator against the test backend, in General as testadmin: messages posted with curl appeared without reopening the room; one sent from the app appeared once; an edit and a delete from curl showed live; with the emulator's network off, a message posted meanwhile appeared after it came back (the backend log shows the reconnect and rejoin). Test messages deleted afterwards. Note: testuser isn't in the Greywire default rooms in `breakroom_test`.
