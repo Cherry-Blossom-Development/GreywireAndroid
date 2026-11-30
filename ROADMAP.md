@@ -25,7 +25,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 - **Deployed to production 2026-11-30:** `a0f2915` (`POST /api/chat/dm` refuses blocked pairs, 403, and on Greywire accounts that aren't Greywire users, 404; sends in a DM are refused after a block; `backend/utilities/blocks.js`) and `7d14e34` (reading and sending in a room need membership: `GET /api/chat/rooms/:id/messages`, the REST text, image and video sends and the socket's `send_message` answer 403 in a private room or DM you're not in; public and default rooms stay open; `backend/utilities/roomAccess.js`). Tested on the test backend (DM reads and every kind of send by an outsider refused, members and public rooms still work). Rollback image on the server: `dallascaley/breakroom-backend:rollback-20261130`. Checked on production: the sites load, Socket.IO answers, chat routes answer 401 without a sign-in.
 
-**Where we stopped (2026-11-30):** both backend fixes are deployed. Next, in the agreed order: **2.5 Bands** (option 2 below).
+**Where we stopped (2026-11-30):** both backend fixes are deployed, and **2.5 Bands is done on Android** (no backend or web changes needed). Bands is a third section on the Sessions tab (decided 2026-11-30, matching the web); owners invite from their friends list or by username or email (decided 2026-11-30). Next: pick from the options below (2.6 set lists would build on the band screen).
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
@@ -34,9 +34,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **For iPhone (check while matching 2.7 live chat):** the socket handshake needs `X-Site: greywire` (and the token in `auth`), or the backend treats it as Prosaurus. REST sends are also broadcast as `new_message`, so de-duplicate by id. `roomId` in socket events can arrive as a number or a string. Room unread counts come from `/api/chat/rooms/unread-summary` (`/rooms` has none).
 
-**Next step options (updated 2026-11-29; option 1 is done on Android, suggested next: 2):**
+**Next step options (updated 2026-11-30; options 1 and 2 are done on Android):**
 1. ~~**Block and Flag, plus tightening DMs**~~ (done on Android 2026-11-29; iPhone to match) (small to medium; needed before release, as Play and the App Store expect blocking and reporting in apps with user content). On other members' profiles (`UserProfileScreen`): Block (`POST /api/friends/block/:id`) and Flag (the web's flag dialog on `PublicProfilePage.vue`), and a Blocked list on Friends to unblock (`GET /api/friends/blocked`, `DELETE /api/friends/block/:id`). Backend: `POST /api/chat/dm` lets anyone message any account; limit it to Greywire users on Greywire and refuse blocked pairs.
-2. **2.5 Bands** (large): create a band, invite by link and email, members, band sessions. Band creation hits the free-tier paywall (402, like session uploads).
+2. ~~**2.5 Bands**~~ (done on Android 2026-11-30; iPhone to match) (large): create a band, invite by link and email, members, band sessions. Band creation hits the free-tier paywall (402, like session uploads).
 3. **Chat extras** (medium): show images and videos instead of placeholders, send photos, join or create rooms.
 4. **Sessions extras, 2.3/2.4** (medium to large): comments and share links on sessions, or recording in the app.
 5. **Test environment** (small): add `admin_access` to `breakroom_test` so admin features can be tested; decide whether your own messages should count as unread.
@@ -45,7 +45,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **For iPhone (check while matching Block and Flag):** use the friends block (`/api/friends/block/:id`, `/api/friends/blocked`), not `/api/moderation/block`. Flag is `POST /api/moderation/flag` with `{ content_type: "user", content_id, reason? }`. `POST /api/chat/dm` now answers 403 for blocked pairs.
 
-**iPhone still to match:** Block and Flag (profile buttons, Blocked section on Friends), 2.2 upload and delete (and the paywall on a 402), 2.8 Find (use `/api/friends/find`), 2.7 live chat (socket, typing, live unread counts, Message from Friends), and all of 2.9/2.10: the Profile tab with editing, other members' profiles from Friends, and Settings.
+**For iPhone (check while matching 2.5 Bands):** `GET /api/bands/:id` lists declined invites too (`status: "declined"`); hide them. `GET /api/bands` returns active bands and pending invites together (`status`). Only active members can load a band (403 otherwise). Owners shouldn't be offered Leave: the backend would let them, leaving the band without an owner. A free account gets 402 on a second band. Keep the tab's state under a profile or the paywall (Android needed `viewModel { }` for that).
+
+**iPhone still to match:** 2.5 Bands, Block and Flag (profile buttons, Blocked section on Friends), 2.2 upload and delete (and the paywall on a 402), 2.8 Find (use `/api/friends/find`), 2.7 live chat (socket, typing, live unread counts, Message from Friends), and all of 2.9/2.10: the Profile tab with editing, other members' profiles from Friends, and Settings.
 
 **For iPhone (check while matching 2.2):** the session's recording date (`recorded_at`) comes as UTC midnight (`2026-11-24T00:00:00.000Z`); shown in local time it's a day early west of UTC. Android now formats it in UTC (`formatCalendarDate` in `Dates.kt`). iPhone probably has the same bug.
 
@@ -103,7 +105,7 @@ The backend serves both sites and works out the site from the `X-Site` header (n
 
 Notes:
 - **1.5**: the QR code holds the serial as plain text; nothing is needed on the backend. Android uses Google's code scanner (Play services), iOS AVFoundation.
-- **1.10**: the paywall screen is built in both apps, but nothing opens it yet: none of the features the apps have so far can hit a free-tier limit (uploads and bands can). Wire it up with those features (2.2 upload, 2.5 bands).
+- **1.10**: (Android opens it on an upload over the limit, 2.2, and on a second band, 2.5.) The paywall screen is built in both apps, but at first nothing opened it: none of the features the apps have so far can hit a free-tier limit (uploads and bands can). Wire it up with those features (2.2 upload, 2.5 bands).
 - **1.6**: until this is done on the backend, a non-member using the app gets 403 `GREYWIRE_MEMBERSHIP_REQUIRED` on everything outside `/api/auth`, `/api/greywire` and `/api/eula`.
 - **1.9**: already in place: `checkFreeTierLimit` (`utilities/sessionRecords.js`) and the band limit in `routes/bands.js` let members past the limit on the Greywire site, and everyone else needs `isSubscribed`.
 - **1.11**: `/api/subscriptions/google/verify` checks purchases against one package name (`GOOGLE_PLAY_PACKAGE_NAME`, Prosaurus's). The Greywire app (`com.cherryblossomdev.greywire`) needs its own; Apple verification likewise needs the Greywire bundle ID.
@@ -120,7 +122,7 @@ Web routes: `/chat`, `/sessions`, `/friends`, `/user/:handle`, `/profile`. The P
 | 2.2 Sessions: list, play/stream, upload, delete | done | done | done | wip |
 | 2.3 Sessions: record in-app | n/a | ? | todo | todo |
 | 2.4 Sessions: comments, ratings, instrument tags, share links | done | done | wip | wip |
-| 2.5 Bands: create, invite (link and email), members, band sessions | done | done | todo | todo |
+| 2.5 Bands: create, invite (link and email), members, band sessions | done | done | done | todo |
 | 2.6 Band setlists (`/bands/:id/setlists`) | done | ? | todo | todo |
 | 2.7 Chat: rooms and direct messages (Socket.IO) | done | done | done | wip |
 | 2.8 Friends: list, requests, search (members only) | done | done | done | wip |
@@ -180,6 +182,8 @@ Notes:
 ## Log
 
 Newest first. One line per finished step, with the commit.
+
+- 2026-11-30: 2.5 Android: Bands section on the Sessions tab (`9555458` API layer, `8089313` screens, `b6d36cb` tab state kept under a profile or the paywall). Tested on the emulator against the test backend: create (empty name, then a band; a second band as testadmin opens the paywall), invite by a missing handle (error), by handle, by email and from the friends list, cancel an invite, decline and accept as testuser, the band's recordings (open one and back), leave, edit and delete; Back from a member's profile returns to the band.
 
 - 2026-11-30: Backend: chat reads and sends need room membership (`7d14e34`, new `utilities/roomAccess.js`); deployed to production with `a0f2915` (DM blocks).
 
