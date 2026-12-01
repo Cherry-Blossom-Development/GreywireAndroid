@@ -8,6 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 // Bands endpoints (Breakroom/backend/routes/bands.js). With X-Site: greywire
@@ -60,6 +61,28 @@ data class BandEmailInviteRequest(val email: String)
 
 /** "accept" or "decline". */
 data class BandInviteAnswer(val action: String)
+
+/** A band's set list (roadmap 2.6): a name and an ordered list of song titles. Any active member can edit it. */
+data class Setlist(
+    val id: Int,
+    @SerializedName("band_id") val bandId: Int? = null,
+    val name: String,
+    val songs: List<String> = emptyList(),
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
+)
+
+data class SetlistsResponse(val setlists: List<Setlist> = emptyList())
+
+data class SetlistResponse(val setlist: Setlist? = null)
+
+/** For creating (empty) and renaming. */
+data class SetlistRequest(val name: String)
+
+/** The whole ordered song list; the backend trims titles and drops blank ones. */
+data class SetlistSongsRequest(val songs: List<String>)
+
+data class SetlistSongsResponse(val songs: List<String> = emptyList())
 
 interface BandsApiService {
 
@@ -125,4 +148,45 @@ interface BandsApiService {
         @Path("id") id: Int,
         @Path("userId") userId: Int
     ): Response<MessageResponse>
+
+    // ─── Set lists (any active member; 403 otherwise) ───
+
+    /** Newest first. */
+    @GET("api/bands/{id}/setlists")
+    suspend fun getSetlists(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<SetlistsResponse>
+
+    /** Creates an empty set list. */
+    @POST("api/bands/{id}/setlists")
+    suspend fun createSetlist(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body request: SetlistRequest
+    ): Response<SetlistResponse>
+
+    @PATCH("api/bands/{id}/setlists/{setlistId}")
+    suspend fun renameSetlist(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Path("setlistId") setlistId: Int,
+        @Body request: SetlistRequest
+    ): Response<SetlistResponse>
+
+    @DELETE("api/bands/{id}/setlists/{setlistId}")
+    suspend fun deleteSetlist(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Path("setlistId") setlistId: Int
+    ): Response<MessageResponse>
+
+    /** Replaces the ordered song list. */
+    @PUT("api/bands/{id}/setlists/{setlistId}/songs")
+    suspend fun saveSetlistSongs(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Path("setlistId") setlistId: Int,
+        @Body request: SetlistSongsRequest
+    ): Response<SetlistSongsResponse>
 }

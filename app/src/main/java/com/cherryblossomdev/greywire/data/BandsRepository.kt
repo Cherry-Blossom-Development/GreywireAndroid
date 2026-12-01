@@ -7,6 +7,11 @@ import com.cherryblossomdev.greywire.network.BandInviteRequest
 import com.cherryblossomdev.greywire.network.BandRequest
 import com.cherryblossomdev.greywire.network.BandsApiService
 import com.cherryblossomdev.greywire.network.MessageResponse
+import com.cherryblossomdev.greywire.network.SetlistRequest
+import com.cherryblossomdev.greywire.network.SetlistResponse
+import com.cherryblossomdev.greywire.network.SetlistSongsRequest
+import com.cherryblossomdev.greywire.network.SetlistSongsResponse
+import com.cherryblossomdev.greywire.network.SetlistsResponse
 
 /** Bands (roadmap 2.5). The list of the user's bands is [SessionsRepository.getBands]. */
 class BandsRepository(
@@ -52,4 +57,26 @@ class BandsRepository(
     /** Removes a member or cancels their invite (owner), or leaves (the user's own id). */
     suspend fun removeMember(bandId: Int, userId: Int): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't remove the member") { api.removeMember(it, bandId, userId) }
+
+    // ─── Set lists (roadmap 2.6) ───
+
+    suspend fun getSetlists(bandId: Int): AuthResult<SetlistsResponse> =
+        authedCall(tokenManager, "Couldn't load the set lists") { api.getSetlists(it, bandId) }
+
+    suspend fun createSetlist(bandId: Int, name: String): AuthResult<SetlistResponse> =
+        authedCall(tokenManager, "Couldn't create the set list") { api.createSetlist(it, bandId, SetlistRequest(name.trim())) }
+
+    suspend fun renameSetlist(bandId: Int, setlistId: Int, name: String): AuthResult<SetlistResponse> =
+        authedCall(tokenManager, "Couldn't rename the set list") {
+            api.renameSetlist(it, bandId, setlistId, SetlistRequest(name.trim()))
+        }
+
+    suspend fun deleteSetlist(bandId: Int, setlistId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't delete the set list") { api.deleteSetlist(it, bandId, setlistId) }
+
+    /** Saves the whole ordered list; the answer is the songs as saved. */
+    suspend fun saveSongs(bandId: Int, setlistId: Int, songs: List<String>): AuthResult<SetlistSongsResponse> =
+        authedCall(tokenManager, "Couldn't save the songs") {
+            api.saveSetlistSongs(it, bandId, setlistId, SetlistSongsRequest(songs))
+        }
 }
