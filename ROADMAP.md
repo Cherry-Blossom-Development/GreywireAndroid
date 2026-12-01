@@ -15,7 +15,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-11-30)
+## Where we left off (updated 2026-12-01)
 
 **Done 2026-11-29 on Android:** Block and Flag. Another member's profile has Block (asks first; the friends block, `POST /api/friends/block/:id`, which removes any friendship or request, keeps them out of Find and stops DMs) or Unblock, and Flag (the web's report dialog with an optional reason, `POST /api/moderation/flag` with content type `user`). The Friends tab has a fourth section, Blocked, with Unblock. Decided 2026-11-29: the apps use the friends block, not the web profile's moderation block (which only reports to admins); see `TODO.md`. (2026-11-28: 2.7 live chat finished.)
 
@@ -26,11 +26,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 - **Deployed to production 2026-11-30:** `a0f2915` (`POST /api/chat/dm` refuses blocked pairs, 403, and on Greywire accounts that aren't Greywire users, 404; sends in a DM are refused after a block; `backend/utilities/blocks.js`) and `7d14e34` (reading and sending in a room need membership: `GET /api/chat/rooms/:id/messages`, the REST text, image and video sends and the socket's `send_message` answer 403 in a private room or DM you're not in; public and default rooms stay open; `backend/utilities/roomAccess.js`). Tested on the test backend (DM reads and every kind of send by an outsider refused, members and public rooms still work). Rollback image on the server: `dallascaley/breakroom-backend:rollback-20261130`. Checked on production: the sites load, Socket.IO answers, chat routes answer 401 without a sign-in.
 
 **Where we stopped (2026-11-30):** both backend fixes are deployed, and **2.5 Bands is done on Android** (no backend or web changes needed). Bands is a third section on the Sessions tab (decided 2026-11-30, matching the web); owners invite from their friends list or by username or email (decided 2026-11-30). Next: pick from the options below (2.6 set lists would build on the band screen).
-Open for Dallas (asked at the end of 2026-11-30):
-1. **Bands badge.** The Bands section's badge counts bands and invites together, and is grey unless the section is selected, so a new invite doesn't stand out. Show a copper badge for pending invites only?
-2. **Create form after the paywall.** Dismissing the paywall returns to the create-a-band form, but the typed name is cleared. Worth keeping it?
-3. **Breakroom leftovers** (not from these sessions, left uncommitted): `frontend/package-lock.json` (only `"peer": true` flags moved), `Screenshot 2026-10-02 112234.jpg` and `screenshots/` (game screenshots and a 31 MB screen recording). Suggested: discard the lock file change, keep the screenshots out of git or add them to `.gitignore`.
-4. **What next:** 2.6 set lists (builds on the band screen), or another option below.
+**Done 2026-12-01:** the answers to yesterday's questions: the Bands badge counts only pending invites, in copper; the create-a-band form keeps its text under the paywall; in Breakroom the lock file change was discarded and the screenshots are ignored (`3679d03`). And **2.6 Set lists is done on Android** (no backend or web changes needed): a Set lists section on the band screen, and a screen per set list with add, remove, drag to reorder, rename and delete (decided 2026-12-01: a list on the band with a screen per set list, and drag handles via the Reorderable library). Next: pick from the options below.
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
@@ -49,6 +45,8 @@ Open for Dallas (asked at the end of 2026-11-30):
 7. **Release preparation** (`TODO.md`): Greywire's own upload key, push notifications, BreakTest E2E tests.
 
 **For iPhone (check while matching Block and Flag):** use the friends block (`/api/friends/block/:id`, `/api/friends/blocked`), not `/api/moderation/block`. Flag is `POST /api/moderation/flag` with `{ content_type: "user", content_id, reason? }`. `POST /api/chat/dm` now answers 403 for blocked pairs.
+
+**For iPhone (check while matching 2.6 Set lists):** any active member can edit (not just the owner). New set lists start empty; the web suggests today's date (`yyyy-MM-dd`) as the name. Songs are plain strings and can repeat, so give each row its own id while reordering. `PUT .../songs` replaces the whole list and answers with the songs as saved (trimmed, blanks dropped). SwiftUI's `List` with `.onMove` gives drag to reorder for free.
 
 **For iPhone (check while matching 2.5 Bands):** `GET /api/bands/:id` lists declined invites too (`status: "declined"`); hide them. `GET /api/bands` returns active bands and pending invites together (`status`). Only active members can load a band (403 otherwise). Owners shouldn't be offered Leave: the backend would let them, leaving the band without an owner. A free account gets 402 on a second band. Keep the tab's state under a profile or the paywall (Android needed `viewModel { }` for that).
 
@@ -129,7 +127,7 @@ Web routes: `/chat`, `/sessions`, `/friends`, `/user/:handle`, `/profile`. The P
 | 2.3 Sessions: record in-app | n/a | ? | todo | todo |
 | 2.4 Sessions: comments, ratings, instrument tags, share links | done | done | wip | wip |
 | 2.5 Bands: create, invite (link and email), members, band sessions | done | done | done | todo |
-| 2.6 Band setlists (`/bands/:id/setlists`) | done | ? | todo | todo |
+| 2.6 Band setlists (`/bands/:id/setlists`) | done | done | done | todo |
 | 2.7 Chat: rooms and direct messages (Socket.IO) | done | done | done | wip |
 | 2.8 Friends: list, requests, search (members only) | done | done | done | wip |
 | 2.9 Profile: own profile, settings, other members' profiles | done | done | done | todo |
@@ -189,6 +187,7 @@ Notes:
 
 Newest first. One line per finished step, with the commit.
 
+- 2026-12-01: 2.6 Android: band set lists (`d8c8fdd` API layer, `1ea2da7` screens). Tested on the emulator against the test backend: create (name starts as today's date), add four songs, drag the first below the third (saved order checked on the server), remove, rename, back to the band (name and song count updated); as testuser (a member, not the owner) add a song and delete the set list. Also the Bands badge for pending invites (`59d5c2c`) and the create form kept under the paywall (`c01827a`), both tested.
 - 2026-11-30: 2.5 Android: Bands section on the Sessions tab (`9555458` API layer, `8089313` screens, `b6d36cb` tab state kept under a profile or the paywall). Tested on the emulator against the test backend: create (empty name, then a band; a second band as testadmin opens the paywall), invite by a missing handle (error), by handle, by email and from the friends list, cancel an invite, decline and accept as testuser, the band's recordings (open one and back), leave, edit and delete; Back from a member's profile returns to the band.
 
 - 2026-11-30: Backend: chat reads and sends need room membership (`7d14e34`, new `utilities/roomAccess.js`); deployed to production with `a0f2915` (DM blocks).

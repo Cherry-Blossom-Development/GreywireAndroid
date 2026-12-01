@@ -21,6 +21,9 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Polish
 
+- **Song names from set lists in the upload form.** The web's upload form suggests session names from the band's set lists and earlier practices (`GET /api/sessions/practice-suggestions?bandId=`, which also fills in the most used name). The Android upload form has a plain name field.
+- **Upload form after the paywall.** The create-a-band form now keeps its text under the paywall; the upload form (`SessionUploadViewModel`, made with `remember`) still starts over.
+
 - **Splash icon size.** On Android 12+ the splash icon nearly fills its circle. The adaptive foreground (`ic_launcher_foreground.xml`, scale 1.2) could be a bit smaller.
 - **Sign out button.** The outlined "ghost" button in the header has a faint fill; the website's ghost button is fully transparent. Check `GreywireGhostButton` colors.
 
