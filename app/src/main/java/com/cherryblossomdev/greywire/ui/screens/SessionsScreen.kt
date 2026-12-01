@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -119,6 +120,8 @@ data class SessionsUiState(
     val openBandId: Int? = null,
     /** The create-a-band form is showing. */
     val isBandFormOpen: Boolean = false,
+    /** A new one each time the form opens, so it starts empty but keeps its text under the paywall. */
+    val bandFormKey: Int = 0,
     val section: SessionsSection = SessionsSection.Mine,
     /** The session being shown, if any. */
     val openSession: Session? = null,
@@ -178,7 +181,7 @@ class SessionsViewModel(
     }
 
     fun openBandForm() {
-        _uiState.value = _uiState.value.copy(isBandFormOpen = true)
+        _uiState.value = _uiState.value.copy(isBandFormOpen = true, bandFormKey = _uiState.value.bandFormKey + 1)
     }
 
     /** Back from the create form; a new band opens straight away. */
@@ -342,7 +345,9 @@ fun SessionsScreen(
         )
     } else if (uiState.isBandFormOpen) {
         BackHandler { viewModel.closeBandForm(createdBandId = null) }
-        val formViewModel = remember { BandFormViewModel(bandsRepository) }
+        // Held by the tab's back stack entry, not the composition, so the typed
+        // name is still there after the paywall
+        val formViewModel = viewModel(key = "band-form-${uiState.bandFormKey}") { BandFormViewModel(bandsRepository) }
         BandFormScreen(
             formViewModel,
             onBack = { viewModel.closeBandForm(createdBandId = null) },
