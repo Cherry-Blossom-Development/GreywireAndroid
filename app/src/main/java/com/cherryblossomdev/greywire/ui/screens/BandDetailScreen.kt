@@ -20,6 +20,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +59,7 @@ import com.cherryblossomdev.greywire.network.BandDetail
 import com.cherryblossomdev.greywire.network.BandMember
 import com.cherryblossomdev.greywire.network.FriendUser
 import com.cherryblossomdev.greywire.network.Session
+import com.cherryblossomdev.greywire.network.Setlist
 import com.cherryblossomdev.greywire.ui.components.EmptyStateCard
 import com.cherryblossomdev.greywire.ui.components.ErrorText
 import com.cherryblossomdev.greywire.ui.components.Eyebrow
@@ -77,9 +81,12 @@ import com.cherryblossomdev.greywire.ui.theme.MonoSmallStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // A band, opened from the Bands section of the Sessions tab (roadmap 2.5):
-// its members and recordings. The owner invites (friends, or a handle or
+// its members, set lists (SetlistScreen) and recordings. The owner invites (friends, or a handle or
 // email), removes members, edits and deletes the band; anyone else can leave.
 
 data class BandDetailUiState(
@@ -103,7 +110,14 @@ data class BandDetailUiState(
     /** Friends being invited (user ids). */
     val invitingFriends: Set<Int> = emptySet(),
     val inviteMessage: String? = null,
-    val inviteError: String? = null
+    val inviteError: String? = null,
+    // Set lists (roadmap 2.6)
+    val setlists: List<Setlist> = emptyList(),
+    val setlistsLoaded: Boolean = false,
+    val setlistsError: String? = null,
+    val isCreatingSetlist: Boolean = false,
+    /** The set list being shown, if any. */
+    val openSetlistId: Int? = null
 )
 
 class BandDetailViewModel(
@@ -121,6 +135,7 @@ class BandDetailViewModel(
     fun isMe(member: BandMember): Boolean = myHandle != null && member.handle.equals(myHandle, ignoreCase = true)
 
     fun load() {
+        loadSetlists()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             _uiState.value = when (val result = repository.getBand(bandId)) {
@@ -184,6 +199,58 @@ class BandDetailViewModel(
                 )
             }
         }
+    }
+
+    // ─── Set lists ───
+
+    fun loadSetlists() {
+        viewModelScope.launch {
+            _uiState.value = when (val result = repository.getSetlists(bandId)) {
+                is AuthResult.Success -> _uiState.value.copy(
+                    setlists = result.data.setlists,
+                    setlistsLoaded = true,
+                    setlistsError = null
+                )
+                is AuthResult.Error -> _uiState.value.copy(
+                    setlistsLoaded = true,
+                    sessionExpired = result.unauthorized,
+                    setlistsError = result.message
+                )
+            }
+        }
+    }
+
+    /** Creates an empty set list and opens it. */
+    fun createSetlist(name: String) {
+        if (name.isBlank() || _uiState.value.isCreatingSetlist) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCreatingSetlist = true, setlistsError = null)
+            val result = repository.createSetlist(bandId, name)
+            val created = (result as? AuthResult.Success)?.data?.setlist
+            _uiState.value = when {
+                created != null -> _uiState.value.copy(
+                    isCreatingSetlist = false,
+                    setlists = listOf(created) + _uiState.value.setlists,
+                    openSetlistId = created.id
+                )
+                result is AuthResult.Error -> _uiState.value.copy(
+                    isCreatingSetlist = false,
+                    sessionExpired = result.unauthorized,
+                    setlistsError = result.message
+                )
+                else -> _uiState.value.copy(isCreatingSetlist = false)
+            }
+        }
+    }
+
+    fun openSetlist(setlist: Setlist) {
+        _uiState.value = _uiState.value.copy(openSetlistId = setlist.id)
+    }
+
+    /** Back from a set list: reload, as its songs or name may have changed, or it was deleted. */
+    fun closeSetlist() {
+        _uiState.value = _uiState.value.copy(openSetlistId = null)
+        loadSetlists()
     }
 
     // ─── Inviting ───
@@ -286,7 +353,19 @@ internal fun BandDetailScreen(
     LaunchedEffect(uiState.isGone) { if (uiState.isGone) onGone() }
 
     val band = uiState.band
+    val openSetlist = uiState.openSetlistId?.let { id -> uiState.setlists.firstOrNull { it.id == id } }
     when {
+        openSetlist != null && band != null -> {
+            BackHandler(onBack = viewModel::closeSetlist)
+            val setlistViewModel = remember(openSetlist.id) { SetlistViewModel(repository, band.id, openSetlist) }
+            SetlistScreen(
+                setlistViewModel,
+                bandName = band.name,
+                onBack = viewModel::closeSetlist,
+                onDeleted = viewModel::closeSetlist,
+                onSessionExpired = onSessionExpired
+            )
+        }
         isEditing && band != null -> {
             val closeEdit = { isEditing = false }
             BackHandler(onBack = closeEdit)
@@ -344,7 +423,19 @@ private fun BandDetailContent(
     onOpenProfile: (String) -> Unit
 ) {
     var confirm by remember { mutableStateOf<BandConfirm?>(null) }
+    var isNamingSetlist by remember { mutableStateOf(false) }
     val band = uiState.band
+
+    if (isNamingSetlist) {
+        SetlistNameDialog(
+            title = "New set list",
+            // As on the web: today's date, to change if they like
+            initialName = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+            confirmLabel = "Create",
+            onConfirm = { isNamingSetlist = false; viewModel.createSetlist(it) },
+            onDismiss = { isNamingSetlist = false }
+        )
+    }
 
     confirm?.let { action ->
         val bandName = band?.name ?: "this band"
@@ -450,6 +541,42 @@ private fun BandDetailContent(
             Spacer(Modifier.height(24.dp))
 
             BandDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow("Set lists", modifier = Modifier.weight(1f))
+                GreywireGhostButton(
+                    onClick = { isNamingSetlist = true },
+                    enabled = !uiState.isCreatingSetlist,
+                    modifier = Modifier.testTag("new-setlist-button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("New set list", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            uiState.setlistsError?.let {
+                ErrorText(it, Modifier.testTag("setlists-error"))
+                Spacer(Modifier.height(8.dp))
+            }
+            when {
+                !uiState.setlistsLoaded -> CircularProgressIndicator(
+                    Modifier.size(28.dp).align(Alignment.CenterHorizontally),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 2.dp
+                )
+                uiState.setlists.isEmpty() -> EmptyStateCard(
+                    "No set lists yet",
+                    "Plan a gig or a practice: make a set list and put the songs in order. Everyone in the band can edit it.",
+                    modifier = Modifier.testTag("setlists-empty")
+                )
+                else -> uiState.setlists.forEach { setlist ->
+                    SetlistRow(setlist, onClick = { viewModel.openSetlist(setlist) })
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+
+            BandDivider()
             Eyebrow("Recordings")
             Spacer(Modifier.height(2.dp))
             if (recordings.isEmpty()) {
@@ -535,7 +662,27 @@ private fun MemberCard(
 }
 
 @Composable
-private fun DangerButton(label: String, isBusy: Boolean, testTag: String, onClick: () -> Unit) {
+private fun SetlistRow(setlist: Setlist, onClick: () -> Unit) {
+    GreywireCard(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag("setlist-${setlist.id}")
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = GreywireMuted)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(setlist.name, style = MaterialTheme.typography.titleMedium, color = GreywireText, maxLines = 1)
+                Text(countLabel(setlist.songs.size, "song"), style = MaterialTheme.typography.bodySmall, color = GreywireMuted)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = GreywireMuted)
+        }
+    }
+}
+
+@Composable
+internal fun DangerButton(label: String, isBusy: Boolean, testTag: String, onClick: () -> Unit) {
     GreywireGhostButton(
         onClick = onClick,
         enabled = !isBusy,

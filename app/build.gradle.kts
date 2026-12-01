@@ -109,6 +109,9 @@ dependencies {
     // Rich-text editing for bios (HTML in and out, like the web's Tiptap editor)
     implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.2.1")
 
+    // Drag to reorder (a set list's songs), Apache 2.0
+    implementation("sh.calvin.reorderable:reorderable:3.1.0")
+
     // Images (profile photos), same as the Prosaurus app
     implementation("io.coil-kt:coil-compose:2.5.0")
 
