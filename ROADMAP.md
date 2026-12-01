@@ -27,6 +27,11 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Where we stopped (2026-11-30):** both backend fixes are deployed, and **2.5 Bands is done on Android** (no backend or web changes needed). Bands is a third section on the Sessions tab (decided 2026-11-30, matching the web); owners invite from their friends list or by username or email (decided 2026-11-30). Next: pick from the options below (2.6 set lists would build on the band screen).
 **Done 2026-12-01:** the answers to yesterday's questions: the Bands badge counts only pending invites, in copper; the create-a-band form keeps its text under the paywall; in Breakroom the lock file change was discarded and the screenshots are ignored (`3679d03`). And **2.6 Set lists is done on Android** (no backend or web changes needed): a Set lists section on the band screen, and a screen per set list with add, remove, drag to reorder, rename and delete (decided 2026-12-01: a list on the band with a screen per set list, and drag handles via the Reorderable library). Next: pick from the options below.
+Open for Dallas (asked at the end of 2026-12-01):
+1. **What next:** suggested options, from the list below: 3 Chat extras (images and videos, send photos, rooms), 4 Sessions extras (comments and share links, or recording), or 6 iPhone catch-up on the Mac (now 2.2, 2.5, 2.6, 2.7, 2.8, 2.9/2.10, Block and Flag).
+2. **Upload form polish** (`TODO.md`): suggest recording names from the band's set lists and earlier practices, as the web does, and keep the upload form's text under the paywall. Small; could go before the next big step.
+
+Stopped 2026-12-01: everything pushed (GreywireAndroid `43bf7fc` and these notes, Breakroom `3679d03`); test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy.
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
