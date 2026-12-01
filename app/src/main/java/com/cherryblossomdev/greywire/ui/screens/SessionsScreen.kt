@@ -386,7 +386,14 @@ private fun SessionsListScreen(uiState: SessionsUiState, viewModel: SessionsView
                 options = listOf(
                     SectionOption(SessionsSection.Mine, "My Sessions", badge = uiState.mySessions.size, testTag = "sessions-section-mine"),
                     SectionOption(SessionsSection.Band, "Band", badge = uiState.bandSessions.size, testTag = "sessions-section-band"),
-                    SectionOption(SessionsSection.Bands, "Bands", badge = uiState.bands.size, testTag = "sessions-section-bands")
+                    // Only pending invites, in copper: they wait on the user
+                    SectionOption(
+                        SessionsSection.Bands,
+                        "Bands",
+                        badge = uiState.bands.count { it.isInvite },
+                        testTag = "sessions-section-bands",
+                        alertBadge = true
+                    )
                 ),
                 selected = uiState.section,
                 onSelect = viewModel::selectSection,

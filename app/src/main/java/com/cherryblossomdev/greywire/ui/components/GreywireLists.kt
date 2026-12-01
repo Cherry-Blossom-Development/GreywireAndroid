@@ -64,8 +64,17 @@ fun GreywireTabFrame(
     }
 }
 
-/** One choice in a [GreywireSectionPicker]. A [badge] above zero shows as a copper count. */
-data class SectionOption<T>(val value: T, val label: String, val badge: Int = 0, val testTag: String? = null)
+/**
+ * One choice in a [GreywireSectionPicker]. A [badge] above zero shows as a copper count.
+ * [alertBadge]: the badge stays copper even where the picker mutes badges (something waiting on the user).
+ */
+data class SectionOption<T>(
+    val value: T,
+    val label: String,
+    val badge: Int = 0,
+    val testTag: String? = null,
+    val alertBadge: Boolean = false
+)
 
 /**
  * A row of equal-width section buttons on the surface color, the selected one
@@ -99,7 +108,7 @@ fun <T> GreywireSectionPicker(
                         Spacer(Modifier.width(6.dp))
                         CountBadge(
                             option.badge,
-                            color = if (mutedBadges && !isSelected) GreywireMuted else GreywireCopper
+                            color = if (mutedBadges && !isSelected && !option.alertBadge) GreywireMuted else GreywireCopper
                         )
                     }
                 }
