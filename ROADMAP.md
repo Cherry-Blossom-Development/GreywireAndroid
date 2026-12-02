@@ -15,7 +15,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-01)
+## Where we left off (updated 2026-12-02)
 
 **Done 2026-11-29 on Android:** Block and Flag. Another member's profile has Block (asks first; the friends block, `POST /api/friends/block/:id`, which removes any friendship or request, keeps them out of Find and stops DMs) or Unblock, and Flag (the web's report dialog with an optional reason, `POST /api/moderation/flag` with content type `user`). The Friends tab has a fourth section, Blocked, with Unblock. Decided 2026-11-29: the apps use the friends block, not the web profile's moderation block (which only reports to admins); see `TODO.md`. (2026-11-28: 2.7 live chat finished.)
 
@@ -27,11 +27,10 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Where we stopped (2026-11-30):** both backend fixes are deployed, and **2.5 Bands is done on Android** (no backend or web changes needed). Bands is a third section on the Sessions tab (decided 2026-11-30, matching the web); owners invite from their friends list or by username or email (decided 2026-11-30). Next: pick from the options below (2.6 set lists would build on the band screen).
 **Done 2026-12-01:** the answers to yesterday's questions: the Bands badge counts only pending invites, in copper; the create-a-band form keeps its text under the paywall; in Breakroom the lock file change was discarded and the screenshots are ignored (`3679d03`). And **2.6 Set lists is done on Android** (no backend or web changes needed): a Set lists section on the band screen, and a screen per set list with add, remove, drag to reorder, rename and delete (decided 2026-12-01: a list on the band with a screen per set list, and drag handles via the Reorderable library). Next: pick from the options below.
-Open for Dallas (asked at the end of 2026-12-01):
+**Done 2026-12-02:** the upload form polish (option 2 from yesterday's questions): band practices suggest names from recent practices and the band's set lists, fill in the most used one and preselect the most used band, as on the web; and the upload form keeps its file and fields under the paywall. No backend or web changes needed.
+Open for Dallas:
 1. **What next:** suggested options, from the list below: 3 Chat extras (images and videos, send photos, rooms), 4 Sessions extras (comments and share links, or recording), or 6 iPhone catch-up on the Mac (now 2.2, 2.5, 2.6, 2.7, 2.8, 2.9/2.10, Block and Flag).
-2. **Upload form polish** (`TODO.md`): suggest recording names from the band's set lists and earlier practices, as the web does, and keep the upload form's text under the paywall. Small; could go before the next big step.
 
-Stopped 2026-12-01: everything pushed (GreywireAndroid `43bf7fc` and these notes, Breakroom `3679d03`); test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy.
 
 **Notes:**
 - The backend's unread counts include your own messages when you sent them from somewhere else (another device, or curl in tests), since only opening the room marks it read. The web works the same way.
@@ -50,6 +49,8 @@ Stopped 2026-12-01: everything pushed (GreywireAndroid `43bf7fc` and these notes
 7. **Release preparation** (`TODO.md`): Greywire's own upload key, push notifications, BreakTest E2E tests.
 
 **For iPhone (check while matching Block and Flag):** use the friends block (`/api/friends/block/:id`, `/api/friends/blocked`), not `/api/moderation/block`. Flag is `POST /api/moderation/flag` with `{ content_type: "user", content_id, reason? }`. `POST /api/chat/dm` now answers 403 for blocked pairs.
+
+**For iPhone (check while matching 2.2 upload):** the web and Android suggest band practice names from `GET /api/sessions/practice-suggestions?bandId=` (`{ defaultBandId, commonNames }`) plus the band's set list songs, fill in `commonNames[0]` unless the user typed a name, and preselect `defaultBandId` when the user has several bands. Greywire members aren't limited by the free tier (`checkFreeTierLimit`).
 
 **For iPhone (check while matching 2.6 Set lists):** any active member can edit (not just the owner). New set lists start empty; the web suggests today's date (`yyyy-MM-dd`) as the name. Songs are plain strings and can repeat, so give each row its own id while reordering. `PUT .../songs` replaces the whole list and answers with the songs as saved (trimmed, blanks dropped). SwiftUI's `List` with `.onMove` gives drag to reorder for free.
 
@@ -192,6 +193,7 @@ Notes:
 
 Newest first. One line per finished step, with the commit.
 
+- 2026-12-02: 2.2 Android polish: upload form name suggestions (`ef0e25c` API layer, `4044bdc` form) and the form kept under the paywall (`acd314d`). Tested on the emulator against the test backend: as testuser (two bands, three uploads to one) the most used band is preselected and its most used name filled in; the dropdown lists recent names then set list songs without duplicates; typing filters it; a picked name stays when the band changes, and an automatic one follows the band; Solo take uses the file's name. As testadmin (free tier) a fourth band practice opens the paywall, and dismissing it returns to the form with the file, name and band; Back deletes the cached file.
 - 2026-12-01: 2.6 Android: band set lists (`d8c8fdd` API layer, `1ea2da7` screens). Tested on the emulator against the test backend: create (name starts as today's date), add four songs, drag the first below the third (saved order checked on the server), remove, rename, back to the band (name and song count updated); as testuser (a member, not the owner) add a song and delete the set list. Also the Bands badge for pending invites (`59d5c2c`) and the create form kept under the paywall (`c01827a`), both tested.
 - 2026-11-30: 2.5 Android: Bands section on the Sessions tab (`9555458` API layer, `8089313` screens, `b6d36cb` tab state kept under a profile or the paywall). Tested on the emulator against the test backend: create (empty name, then a band; a second band as testadmin opens the paywall), invite by a missing handle (error), by handle, by email and from the friends list, cancel an invite, decline and accept as testuser, the band's recordings (open one and back), leave, edit and delete; Back from a member's profile returns to the band.
 
