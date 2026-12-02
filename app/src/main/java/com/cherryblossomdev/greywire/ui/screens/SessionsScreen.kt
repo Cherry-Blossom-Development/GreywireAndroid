@@ -129,6 +129,8 @@ data class SessionsUiState(
     val openSessionIsMine: Boolean = false,
     /** The upload form is showing. */
     val isUploadOpen: Boolean = false,
+    /** A new one each time the upload form opens, so it starts empty but keeps its contents under the paywall. */
+    val uploadFormKey: Int = 0,
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
@@ -158,7 +160,7 @@ class SessionsViewModel(
     }
 
     fun openUpload() {
-        _uiState.value = _uiState.value.copy(isUploadOpen = true)
+        _uiState.value = _uiState.value.copy(isUploadOpen = true, uploadFormKey = _uiState.value.uploadFormKey + 1)
     }
 
     /** Back from the upload form. After an upload, show My Sessions with the new one. */
@@ -322,14 +324,21 @@ fun SessionsScreen(
     val openSession = uiState.openSession
     val openBandId = uiState.openBandId
     if (uiState.isUploadOpen) {
-        val uploadViewModel = remember { SessionUploadViewModel(repository, context.cacheDir) }
-        DisposableEffect(uploadViewModel) { onDispose { uploadViewModel.discard() } }
+        // Held by the tab's back stack entry, not the composition, so the form
+        // (and its picked file) is still there after the paywall
+        val uploadViewModel = viewModel(key = "upload-${uiState.uploadFormKey}") {
+            SessionUploadViewModel(repository, context.cacheDir)
+        }
         val isUploading = uploadViewModel.uiState.collectAsState().value.isUploading
+        val cancelUpload = {
+            uploadViewModel.discard()
+            viewModel.closeUpload(uploaded = false)
+        }
         // Leaving mid-upload would lose the result, so Back waits for it
-        BackHandler { if (!isUploading) viewModel.closeUpload(uploaded = false) }
+        BackHandler { if (!isUploading) cancelUpload() }
         SessionUploadScreen(
             uploadViewModel,
-            onBack = { viewModel.closeUpload(uploaded = false) },
+            onBack = cancelUpload,
             onUploaded = { viewModel.closeUpload(uploaded = true) },
             onShowPaywall = onShowPaywall,
             onSessionExpired = viewModel::onSessionExpired
