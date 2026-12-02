@@ -12,6 +12,7 @@ import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 // Sessions endpoints (Breakroom/backend/routes/sessions.js). With X-Site:
 // greywire the lists hold Greywire's sessions only (sessions.site).
@@ -88,6 +89,16 @@ data class Band(
 
 data class BandsResponse(val bands: List<Band> = emptyList())
 
+/**
+ * Defaults for the upload form from the user's last 2 months of uploads:
+ * their most used band, and their most used session names for a band
+ * (most used first, up to 10).
+ */
+data class PracticeSuggestions(
+    val defaultBandId: Int? = null,
+    val commonNames: List<String> = emptyList()
+)
+
 data class Instrument(val id: Int, val name: String)
 
 data class InstrumentsResponse(val instruments: List<Instrument> = emptyList())
@@ -121,6 +132,16 @@ interface SessionsApiService {
     /** The user's bands, for the upload form. */
     @GET("api/bands")
     suspend fun getBands(@Header("Authorization") token: String): Response<BandsResponse>
+
+    /**
+     * Suggestions for the upload form. Without [bandId], the names are for
+     * the user's most used band ([PracticeSuggestions.defaultBandId]).
+     */
+    @GET("api/sessions/practice-suggestions")
+    suspend fun getPracticeSuggestions(
+        @Header("Authorization") token: String,
+        @Query("bandId") bandId: Int?
+    ): Response<PracticeSuggestions>
 
     /** The instrument list (public), for the upload form. */
     @GET("api/instruments")

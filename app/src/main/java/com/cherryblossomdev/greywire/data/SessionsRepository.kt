@@ -3,6 +3,7 @@ package com.cherryblossomdev.greywire.data
 import com.cherryblossomdev.greywire.network.BandsResponse
 import com.cherryblossomdev.greywire.network.InstrumentsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
+import com.cherryblossomdev.greywire.network.PracticeSuggestions
 import com.cherryblossomdev.greywire.network.RateSessionRequest
 import com.cherryblossomdev.greywire.network.RetrofitClient
 import com.cherryblossomdev.greywire.network.SessionRatingResponse
@@ -46,6 +47,10 @@ class SessionsRepository(
 
     suspend fun getBands(): AuthResult<BandsResponse> =
         authedCall(tokenManager, "Couldn't load your bands") { api.getBands(it) }
+
+    /** For band practices: the user's most used band, and their most used names for [bandId]. */
+    suspend fun getPracticeSuggestions(bandId: Int?): AuthResult<PracticeSuggestions> =
+        authedCall(tokenManager, "Couldn't load suggestions") { api.getPracticeSuggestions(it, bandId) }
 
     suspend fun getInstruments(): AuthResult<InstrumentsResponse> =
         authedCall(tokenManager, "Couldn't load instruments") { api.getInstruments(it) }
