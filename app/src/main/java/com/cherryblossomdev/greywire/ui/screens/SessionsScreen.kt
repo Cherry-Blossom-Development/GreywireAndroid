@@ -327,7 +327,7 @@ fun SessionsScreen(
         // Held by the tab's back stack entry, not the composition, so the form
         // (and its picked file) is still there after the paywall
         val uploadViewModel = viewModel(key = "upload-${uiState.uploadFormKey}") {
-            SessionUploadViewModel(repository, context.cacheDir)
+            SessionUploadViewModel(repository, bandsRepository, context.cacheDir)
         }
         val isUploading = uploadViewModel.uiState.collectAsState().value.isUploading
         val cancelUpload = {

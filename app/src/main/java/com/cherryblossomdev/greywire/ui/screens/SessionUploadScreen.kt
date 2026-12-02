@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cherryblossomdev.greywire.data.AuthResult
+import com.cherryblossomdev.greywire.data.BandsRepository
 import com.cherryblossomdev.greywire.data.MAX_UPLOAD_BYTES
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.data.tooLargeMessage
@@ -89,6 +91,7 @@ import com.cherryblossomdev.greywire.ui.theme.GreywireSurface
 import com.cherryblossomdev.greywire.ui.theme.GreywireText
 import com.cherryblossomdev.greywire.ui.theme.MonoSmallStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +126,14 @@ data class SessionUploadUiState(
     val picked: PickedAudio? = null,
     val isPreparing: Boolean = false,
     val name: String = "",
+    /** The user typed the name; suggestions and the file's name leave it alone. */
+    val nameTyped: Boolean = false,
+    /**
+     * Names to suggest for a band practice, as on the web: the user's most
+     * used names for the band (most used first), then the songs on the band's
+     * set lists (A to Z).
+     */
+    val nameSuggestions: List<String> = emptyList(),
     val type: UploadType = UploadType.Band,
     val bands: List<Band> = emptyList(),
     val bandId: Int? = null,
@@ -140,10 +151,22 @@ data class SessionUploadUiState(
     val canUpload: Boolean get() = picked != null && !isPreparing && !isUploading
 }
 
-class SessionUploadViewModel(private val repository: SessionsRepository, private val cacheDir: File) : ViewModel() {
+class SessionUploadViewModel(
+    private val repository: SessionsRepository,
+    private val bandsRepository: BandsRepository,
+    private val cacheDir: File
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SessionUploadUiState())
     val uiState: StateFlow<SessionUploadUiState> = _uiState
+
+    /** The picked file's name without its extension, the name to fall back on. */
+    private var fileName: String? = null
+    /** The user's most used name for the chosen band, filled in for a band practice. */
+    private var commonName: String? = null
+    /** The band [SessionUploadUiState.nameSuggestions] are for, so they load once per band. */
+    private var suggestionsBandId: Int? = null
+    private var suggestionsJob: Job? = null
 
     /** Loads the bands and instruments for the pickers; neither is required to upload. */
     fun load() {
@@ -163,7 +186,51 @@ class SessionUploadViewModel(private val repository: SessionsRepository, private
                 bandId = state.bandId ?: activeBands.singleOrNull()?.id,
                 instruments = (instruments.await() as? AuthResult.Success)?.data?.instruments.orEmpty()
             )
+            val bandId = _uiState.value.bandId
+            if (bandId != null) {
+                loadSuggestions(bandId)
+            } else if (activeBands.size > 1) {
+                // As on the web: start with the band the user uploads to most
+                val defaultBandId = (repository.getPracticeSuggestions(null) as? AuthResult.Success)?.data?.defaultBandId
+                if (_uiState.value.bandId == null && activeBands.any { it.id == defaultBandId }) setBand(defaultBandId)
+            }
         }
+    }
+
+    /** Loads the name suggestions for [bandId] (once per band), and fills in the most used name. */
+    private fun loadSuggestions(bandId: Int?) {
+        if (bandId == suggestionsBandId) return
+        suggestionsBandId = bandId
+        suggestionsJob?.cancel()
+        if (bandId == null) {
+            commonName = null
+            _uiState.value = _uiState.value.copy(nameSuggestions = emptyList())
+            fillName()
+            return
+        }
+        suggestionsJob = viewModelScope.launch {
+            val common = async { repository.getPracticeSuggestions(bandId) }
+            val setlists = async { bandsRepository.getSetlists(bandId) }
+            // Neither is needed to upload, so errors just mean fewer suggestions
+            val names = (common.await() as? AuthResult.Success)?.data?.commonNames.orEmpty()
+            val songs = (setlists.await() as? AuthResult.Success)?.data?.setlists.orEmpty()
+                .flatMap { it.songs }
+                .sortedBy { it.lowercase() }
+            commonName = names.firstOrNull()
+            _uiState.value = _uiState.value.copy(nameSuggestions = (names + songs).distinct())
+            fillName()
+        }
+    }
+
+    /**
+     * Fills in the name unless the user typed one: for a band practice the
+     * most used name for the band, otherwise the file's name.
+     */
+    private fun fillName() {
+        val state = _uiState.value
+        if (state.nameTyped) return
+        val suggested = if (state.type == UploadType.Band) commonName else null
+        _uiState.value = state.copy(name = suggested ?: fileName.orEmpty())
     }
 
     /** Copies the picked file into the cache, so it can be sent as a multipart part. */
@@ -174,13 +241,10 @@ class SessionUploadViewModel(private val repository: SessionsRepository, private
             result.fold(
                 onSuccess = { picked ->
                     discard()
-                    val state = _uiState.value
-                    _uiState.value = state.copy(
-                        picked = picked,
-                        isPreparing = false,
-                        // Name it after the file unless the user already typed one
-                        name = state.name.ifBlank { picked.fileName.substringBeforeLast('.') }
-                    )
+                    fileName = picked.fileName.substringBeforeLast('.')
+                    _uiState.value = _uiState.value.copy(picked = picked, isPreparing = false)
+                    // Named after the file, unless the user typed a name or there's a suggested one
+                    fillName()
                 },
                 onFailure = { e ->
                     _uiState.value = _uiState.value.copy(isPreparing = false, errorMessage = e.message ?: "Couldn't open that file")
@@ -189,9 +253,18 @@ class SessionUploadViewModel(private val repository: SessionsRepository, private
         }
     }
 
-    fun setName(name: String) { _uiState.value = _uiState.value.copy(name = name) }
-    fun setType(type: UploadType) { _uiState.value = _uiState.value.copy(type = type) }
-    fun setBand(bandId: Int?) { _uiState.value = _uiState.value.copy(bandId = bandId) }
+    /** The user typed (or picked a suggestion). Clearing the field lets names be filled in again. */
+    fun setName(name: String) { _uiState.value = _uiState.value.copy(name = name, nameTyped = name.isNotBlank()) }
+
+    fun setType(type: UploadType) {
+        _uiState.value = _uiState.value.copy(type = type)
+        fillName()
+    }
+
+    fun setBand(bandId: Int?) {
+        _uiState.value = _uiState.value.copy(bandId = bandId)
+        loadSuggestions(bandId)
+    }
     fun setInstrument(instrumentId: Int?) { _uiState.value = _uiState.value.copy(instrumentId = instrumentId) }
     fun setRecordedAt(millis: Long?) { _uiState.value = _uiState.value.copy(recordedAtMillis = millis) }
     fun paywallShown() { _uiState.value = _uiState.value.copy(paywallMessage = null) }
@@ -351,17 +424,11 @@ fun SessionUploadScreen(
             FileCard(uiState, enabled = !uiState.isUploading, onPick = { picker.launch("audio/*") })
             Spacer(Modifier.height(20.dp))
 
-            OutlinedTextField(
-                value = uiState.name,
-                onValueChange = viewModel::setName,
-                label = { Text("Name") },
-                placeholder = { Text("Untitled Session") },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                colors = greywireTextFieldColors(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                enabled = !uiState.isUploading,
-                modifier = Modifier.fillMaxWidth().testTag("session-name-input")
+            SessionNameField(
+                uiState = uiState,
+                // Suggestions are for band practices, as on the web
+                suggestions = if (uiState.type == UploadType.Band) uiState.nameSuggestions else emptyList(),
+                onValueChange = viewModel::setName
             )
             Spacer(Modifier.height(20.dp))
 
@@ -456,6 +523,72 @@ fun SessionUploadScreen(
                 )
             }
             Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+/**
+ * The name field. With [suggestions] it's also a dropdown: all of them while
+ * the name is one that was filled in, or those matching what's typed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionNameField(
+    uiState: SessionUploadUiState,
+    suggestions: List<String>,
+    onValueChange: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val query = uiState.name.trim()
+    val shown = if (!uiState.nameTyped || query.isEmpty()) suggestions
+    else suggestions.filter { it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true) }
+    val enabled = !uiState.isUploading
+
+    ExposedDropdownMenuBox(
+        expanded = expanded && shown.isNotEmpty(),
+        onExpandedChange = { if (enabled) expanded = it }
+    ) {
+        OutlinedTextField(
+            value = uiState.name,
+            onValueChange = {
+                onValueChange(it)
+                expanded = true
+            },
+            label = { Text("Name") },
+            placeholder = { Text("Untitled Session") },
+            supportingText = if (suggestions.isNotEmpty()) {
+                { Text("Tap for your recent names and the band's set list songs") }
+            } else null,
+            trailingIcon = if (suggestions.isNotEmpty()) {
+                { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && shown.isNotEmpty()) }
+            } else null,
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            colors = greywireTextFieldColors(),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { expanded = false }),
+            enabled = enabled,
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled && suggestions.isNotEmpty())
+                .fillMaxWidth()
+                .testTag("session-name-input")
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && shown.isNotEmpty(),
+            onDismissRequest = { expanded = false },
+            containerColor = GreywireSurface,
+            modifier = Modifier.popupTestTags().testTag("name-suggestions")
+        ) {
+            shown.forEachIndexed { index, name ->
+                DropdownMenuItem(
+                    text = { Text(name, color = GreywireText) },
+                    onClick = {
+                        onValueChange(name)
+                        expanded = false
+                    },
+                    modifier = Modifier.testTag("name-suggestion-$index")
+                )
+            }
         }
     }
 }
