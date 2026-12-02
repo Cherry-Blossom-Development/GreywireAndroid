@@ -30,6 +30,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 **Done 2026-12-02:** the upload form polish (option 2 from yesterday's questions): band practices suggest names from recent practices and the band's set lists, fill in the most used one and preselect the most used band, as on the web; and the upload form keeps its file and fields under the paywall. No backend or web changes needed.
 Open for Dallas:
 1. **What next:** suggested options, from the list below: 3 Chat extras (images and videos, send photos, rooms), 4 Sessions extras (comments and share links, or recording), or 6 iPhone catch-up on the Mac (now 2.2, 2.5, 2.6, 2.7, 2.8, 2.9/2.10, Block and Flag).
+   Suggested (2026-12-02): Chat extras next, unless the Mac is free for the iPhone catch-up.
+
+Stopped 2026-12-02: everything pushed (GreywireAndroid `3f3da3b` and these notes; Breakroom unchanged); test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy.
 
 
 **Notes:**
