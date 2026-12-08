@@ -10,7 +10,9 @@ import com.cherryblossomdev.greywire.network.SendMessageRequest
 import com.cherryblossomdev.greywire.network.SocketManager
 import com.cherryblossomdev.greywire.network.ChatRoom
 import com.cherryblossomdev.greywire.network.StartDmRequest
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import com.cherryblossomdev.greywire.network.UnreadRoom
 
 // Chat: messages load over REST when a room opens and on "Load earlier
@@ -58,6 +60,12 @@ class ChatRepository(
             is AuthResult.Error -> result
         }
 
+    private val _roomRead = MutableSharedFlow<Int>(extraBufferCapacity = 16)
+
+    /** Rooms just marked read (for the Chat tab's unread badge). */
+    val roomRead: SharedFlow<Int> = _roomRead
+
     suspend fun markRead(roomId: Int): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't mark the room read") { api.markRead(it, roomId) }
+            .also { if (it is AuthResult.Success) _roomRead.tryEmit(roomId) }
 }

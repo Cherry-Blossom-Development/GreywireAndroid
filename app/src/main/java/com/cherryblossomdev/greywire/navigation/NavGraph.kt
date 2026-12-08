@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.cherryblossomdev.greywire.AppContainer
 import com.cherryblossomdev.greywire.ui.components.GreywireBottomBar
 import com.cherryblossomdev.greywire.ui.components.GreywireTab
+import com.cherryblossomdev.greywire.ui.screens.ChatBadgeViewModel
 import com.cherryblossomdev.greywire.ui.screens.ChatScreen
 import com.cherryblossomdev.greywire.ui.screens.ChatViewModel
 import com.cherryblossomdev.greywire.ui.screens.FriendsScreen
@@ -107,6 +110,10 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
     val scope = rememberCoroutineScope()
     val deps = remember { AppContainer(context.applicationContext) }
 
+    // The Chat tab's unread count, kept current while signed in
+    val chatBadge = viewModel { ChatBadgeViewModel(deps.chatRepository) }
+    val chatUnread by chatBadge.unread.collectAsState()
+
     // Current user ID (set after login); later screens will need it
     val currentUserId = remember { mutableIntStateOf(0) }
 
@@ -122,6 +129,7 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
     fun performLogout() {
         currentUserId.intValue = 0
         deps.profileRepository.clearLastProfile()
+        chatBadge.stop()
         deps.socketManager.disconnect()
         scope.launch { deps.authRepository.logout() }
         goToLogin()
@@ -149,11 +157,20 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentTab = GreywireTab.fromRoute(backStackEntry?.destination?.route)
 
+    // On reaching the tabs (after the EULA step), start the badge; sign out stops it
+    LaunchedEffect(currentTab != null) {
+        if (currentTab != null) chatBadge.start()
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (currentTab != null) GreywireBottomBar(selected = currentTab, onSelect = ::selectTab)
+            if (currentTab != null) GreywireBottomBar(
+                selected = currentTab,
+                onSelect = ::selectTab,
+                badges = mapOf(GreywireTab.Chat to chatUnread)
+            )
         }
     ) { innerPadding ->
         NavHost(
