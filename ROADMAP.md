@@ -15,7 +15,31 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-02)
+## Where we left off (updated 2026-12-08)
+
+**2026-12-08: iPhone caught up, and added four features Android lacks.** GreywireiPhone (pulled 2026-12-08, up to `e1c0855`) now has everything Android had (2.2 upload and delete, 2.5 Bands, 2.6 Set lists, 2.7 live chat, 2.8 Find and Blocked, 2.9/2.10 Profile and Settings, Block and Report), plus four features Android didn't have yet. The plan to match them, agreed 2026-12-08:
+
+| Order | Feature | Android status |
+|-------|---------|----------------|
+| A | Chat tab unread badge | **done** 2026-12-08 (`bb3b09f`) |
+| B | 4.1 My Pedals | **done** 2026-12-08 (`8d206a5`) |
+| C | 3.1 Lyric Lab | **next** |
+| D | 3.2 Band pages | after C |
+
+**Next session: start C, Lyric Lab (3.1)**, in about four commits:
+1. API layer: `LyricsApiService` (`/api/lyrics`: `GET/POST /songs`, `GET/PUT/DELETE /songs/:id`, `POST /songs/:id/collaborators`, `DELETE /songs/:id/collaborators/:userId`, `GET /standalone`, `GET/POST /`, `PUT/DELETE /:id`, `PUT /songs/:songId/reorder`) and `LyricsRepository` using `authedCall`. Adapt `../Android`'s `data/LyricsRepository.kt` and its models; check the field names against `Breakroom/backend/routes/lyrics.js`. (The iPhone CLAUDE.md says `/api/lyriclab`; the code and the backend use `/api/lyrics`.)
+2. Lyric Lab screen inside the Sessions tab, from a "Lyric Lab" card (as on iOS): sections Songs (status badge Idea/Writing/Complete/Recorded/Released, genre, your role, lyric count) and Ideas (standalone lyrics: preview, mood, status, date); song form (title, description, genre, status, visibility private/collaborators/public, date) for create and edit, delete after confirming; quick idea and idea edit.
+3. Promote to Song: an idea becomes a new song with the idea as its first lyric.
+4. Song detail: lyrics grouped by section (Intro, Verse, Pre-Chorus, Chorus, Bridge, Hook, Outro, Idea, Other) in order, add/edit/delete lyric (section, order, mood, notes, status), and **collaborators: list, add by handle (viewer or editor) and remove** (decided 2026-12-08: Android adds and removes them, as the web does; iOS only lists them, noted in GreywireiPhone's `TODO.md`).
+Use iOS's test tags (`lyric-lab-card`, `lyric-lab-screen`, `lyric-lab-add-button`, `song-<id>`, `idea-<id>`, `song-detail-screen`, `lyric-<id>`; iOS's sheets become screens or dialogs) and add tags for the collaborator controls. Shared with Prosaurus (decided 2026-11-17), so no backend work. Check whether the EULA needs a mention of lyrics (3.4).
+
+**Then D, Band pages (3.2)** (decided 2026-12-08): **first add a `/band/:bandUrl` route to the Greywire web community's route table** (`Breakroom/frontend/src/router/index.js`, `greywireRoutes`; Prosaurus has it at `/band/:bandUrl`), so a Greywire band's public page opens on community.greywirestudio.com, not prosaurus.com. Check there whether the public lookup (`backend/routes/band-pages.js`, `GET /api/band-page/:bandUrl`) should be limited to the site's bands, and whether `band_url` is unique across both sites. Then on Android: an owner-only "Band page" button on the band screen opening a setup screen (publish switch, URL name, story, background color presets or hex, background photo with `PhotoResize`, each member's instruments as chips, featured songs from the band's recordings with drag to reorder, "View public page" opening the Greywire URL). Endpoints: `GET/PUT /api/bands/:id/page`, `POST/DELETE .../page/background` (field `photo`), `PUT .../page/members/:userId/instruments` (`instrumentIds`), `PUT .../page/songs` (`sessionIds`); the backend also has `.../page/favicon`, which iOS skips. Adapt `../Android`'s `ui/screens/bandpage/`. iOS's "View Public Page" opens `<baseURL>/band/<url>` (prosaurus.com); once the Greywire route exists, iOS should open the Greywire one (note it for the Mac).
+
+**For iPhone (noticed 2026-12-08):** Lyric Lab collaborators can't be added or removed (the API calls exist in `APIClient`, but no view uses them); noted in GreywireiPhone's `TODO.md`. The iPhone music bio editor saves plain text (Android keeps the web's formatting).
+
+Stopped 2026-12-08: A and B committed and pushed; test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy.
+
+### Earlier (2026-12-02)
 
 **Done 2026-11-29 on Android:** Block and Flag. Another member's profile has Block (asks first; the friends block, `POST /api/friends/block/:id`, which removes any friendship or request, keeps them out of Find and stops DMs) or Unblock, and Flag (the web's report dialog with an optional reason, `POST /api/moderation/flag` with content type `user`). The Friends tab has a fourth section, Blocked, with Unblock. Decided 2026-11-29: the apps use the friends block, not the web profile's moderation block (which only reports to admins); see `TODO.md`. (2026-11-28: 2.7 live chat finished.)
 
@@ -59,7 +83,7 @@ Stopped 2026-12-02: everything pushed (GreywireAndroid `3f3da3b` and these notes
 
 **For iPhone (check while matching 2.5 Bands):** `GET /api/bands/:id` lists declined invites too (`status: "declined"`); hide them. `GET /api/bands` returns active bands and pending invites together (`status`). Only active members can load a band (403 otherwise). Owners shouldn't be offered Leave: the backend would let them, leaving the band without an owner. A free account gets 402 on a second band. Keep the tab's state under a profile or the paywall (Android needed `viewModel { }` for that).
 
-**iPhone still to match:** 2.5 Bands, Block and Flag (profile buttons, Blocked section on Friends), 2.2 upload and delete (and the paywall on a 402), 2.8 Find (use `/api/friends/find`), 2.7 live chat (socket, typing, live unread counts, Message from Friends), and all of 2.9/2.10: the Profile tab with editing, other members' profiles from Friends, and Settings.
+**iPhone still to match:** nothing from that list: as of 2026-12-08 iPhone has all of it (see the top of this section).
 
 **For iPhone (check while matching 2.2):** the session's recording date (`recorded_at`) comes as UTC midnight (`2026-11-24T00:00:00.000Z`); shown in local time it's a day early west of UTC. Android now formats it in UTC (`formatCalendarDate` in `Dates.kt`). iPhone probably has the same bug.
 
@@ -132,15 +156,15 @@ Web routes: `/chat`, `/sessions`, `/friends`, `/user/:handle`, `/profile`. The P
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
 | 2.1 App navigation shell (somewhere to put the features below) | n/a | n/a | done | done |
-| 2.2 Sessions: list, play/stream, upload, delete | done | done | done | wip |
+| 2.2 Sessions: list, play/stream, upload, delete | done | done | done | done |
 | 2.3 Sessions: record in-app | n/a | ? | todo | todo |
 | 2.4 Sessions: comments, ratings, instrument tags, share links | done | done | wip | wip |
-| 2.5 Bands: create, invite (link and email), members, band sessions | done | done | done | todo |
-| 2.6 Band setlists (`/bands/:id/setlists`) | done | done | done | todo |
-| 2.7 Chat: rooms and direct messages (Socket.IO) | done | done | done | wip |
-| 2.8 Friends: list, requests, search (members only) | done | done | done | wip |
-| 2.9 Profile: own profile, settings, other members' profiles | done | done | done | todo |
-| 2.10 Musician profile (bio, "musician only"; Greywire only) | done | done | done | todo |
+| 2.5 Bands: create, invite (link and email), members, band sessions | done | done | done | done |
+| 2.6 Band setlists (`/bands/:id/setlists`) | done | done | done | done |
+| 2.7 Chat: rooms and direct messages (Socket.IO) | done | done | done | done |
+| 2.8 Friends: list, requests, search (members only) | done | done | done | done |
+| 2.9 Profile: own profile, settings, other members' profiles | done | done | done | done |
+| 2.10 Musician profile (bio, "musician only"; Greywire only) | done | done | done | done |
 
 Notes:
 - **2.2 / 2.4**: both apps list the user's sessions and their bandmates' (`/api/sessions`, `/api/sessions/band-members`), play them (`/stream` with the token) and rate them 1 to 10. Android also uploads (`POST /api/sessions`, multipart: `audio`, `name`, `session_type`, `recorded_at`, `band_id`, `instrument_id`) and deletes your own sessions (`DELETE /api/sessions/:id`). Still to do: upload and delete on iPhone (2.2), comments and share links (2.4). Upload is where the paywall (1.10) first matters: the free tier allows 3 + 3 sessions, and Android shows the paywall on the 402.
@@ -155,18 +179,22 @@ Decided 2026-11-17: Lyric Lab and band pages belong in Greywire. Neither is on t
 
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
-| 3.1 Lyric Lab: songs, lyrics, collaborators (shared with Prosaurus) | done | todo | todo | todo |
-| 3.2 Band pages: public page per band, songs, members, instruments | ? | todo | todo | todo |
-| 3.3 Practice suggestions (`/sessions/practice-suggestions`) | done | ? | todo | todo |
+| 3.1 Lyric Lab: songs, lyrics, collaborators (shared with Prosaurus) | done | todo | todo | wip |
+| 3.2 Band pages: public page per band, songs, members, instruments | ? | todo | todo | wip |
+| 3.3 Practice suggestions (`/sessions/practice-suggestions`) | done | done | done | ? |
 | 3.4 EULA / Privacy Policy wording, if lyrics or band pages need mentioning | n/a | todo | todo | todo |
 
 Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands, which are already separate per site, but this needs checking.
+
+- **3.1**: iPhone has it (2026-12-08) except adding and removing collaborators, hence `wip`. Android adds and removes them (decided 2026-12-08).
+- **3.2**: iPhone has it (2026-12-08), but "View public page" opens prosaurus.com. Decided 2026-12-08: add `/band/:bandUrl` to the Greywire web community first, then build it on Android and point both apps there.
+- **3.3**: the upload form's name suggestions (Android 2026-12-02, as on the web). iPhone not checked.
 
 ## Phase 4: Greywire-only features
 
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
-| 4.1 My Pedals: claimed pedals with serial, model, claim date | ? | ? | todo | todo |
+| 4.1 My Pedals: claimed pedals with serial, model, claim date | done | ? | done | done |
 | 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | todo | todo | todo | todo |
 | 4.3 Pedal catalog from the backend (replaces hard-coded Home cards) | todo | todo | todo | todo |
 | 4.4 Pedal illustrations (port the website's SVGs) | n/a | n/a | done | done |
@@ -195,6 +223,8 @@ Notes:
 ## Log
 
 Newest first. One line per finished step, with the commit.
+
+- 2026-12-08: Android catch-up with iPhone, steps A and B: Chat tab unread badge (`bb3b09f`) and 4.1 My Pedals (`8d206a5`). Tested on the emulator against the test backend: as testadmin the badge showed 4 (3 in General, 1 DM, as `unread-summary` says), went to 5 live when testuser posted, to 1 after opening General, and stayed at 1 when a message arrived with General open; after signing out and in as testuser it showed testuser's 6. As testuser (pedal A1) Home has the My Pedals card (1); the screen shows the serial and claim date, "Built Oct 2026" with a build date set for the test (then set back to null), and Claim another pedal opens the claim screen with Back returning to My Pedals. As testadmin (not a member) there's no card. Test messages deleted afterwards.
 
 - 2026-12-02: 2.2 Android polish: upload form name suggestions (`ef0e25c` API layer, `4044bdc` form) and the form kept under the paywall (`acd314d`). Tested on the emulator against the test backend: as testuser (two bands, three uploads to one) the most used band is preselected and its most used name filled in; the dropdown lists recent names then set list songs without duplicates; typing filters it; a picked name stays when the band changes, and an automatic one follows the band; Solo take uses the file's name. As testadmin (free tier) a fourth band practice opens the paywall, and dismissing it returns to the form with the file, name and band; Back deletes the cached file.
 - 2026-12-01: 2.6 Android: band set lists (`d8c8fdd` API layer, `1ea2da7` screens). Tested on the emulator against the test backend: create (name starts as today's date), add four songs, drag the first below the third (saved order checked on the server), remove, rename, back to the band (name and song count updated); as testuser (a member, not the owner) add a song and delete the set list. Also the Bands badge for pending invites (`59d5c2c`) and the create form kept under the paywall (`c01827a`), both tested.
