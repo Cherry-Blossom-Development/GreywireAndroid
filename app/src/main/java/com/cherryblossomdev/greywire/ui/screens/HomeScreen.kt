@@ -142,7 +142,8 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onSessionExpired: () -> Unit,
     onOpenLegal: () -> Unit,
-    onClaimPedal: () -> Unit
+    onClaimPedal: () -> Unit,
+    onOpenMyPedals: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -185,6 +186,20 @@ fun HomeScreen(
             SectionHeading("Your Greywire account")
             Spacer(Modifier.height(16.dp))
             MembershipCard(uiState, onClaimPedal)
+            // Members get the full list of their pedals
+            uiState.membership?.takeIf { it.member && !uiState.isGuest }?.let { membership ->
+                Spacer(Modifier.height(16.dp))
+                GreywireCard(
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpenMyPedals).testTag("my-pedals-card")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("My Pedals", style = MaterialTheme.typography.titleLarge, color = GreywireText, modifier = Modifier.weight(1f))
+                        Text(membership.pedals.size.toString(), style = MaterialTheme.typography.bodyLarge, color = GreywireMuted)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = GreywireMuted)
+                    }
+                }
+            }
             Spacer(Modifier.height(40.dp))
 
             // Pedals (`#pedals`)

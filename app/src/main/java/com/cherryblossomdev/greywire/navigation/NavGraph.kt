@@ -32,6 +32,8 @@ import com.cherryblossomdev.greywire.ui.screens.ChatViewModel
 import com.cherryblossomdev.greywire.ui.screens.FriendsScreen
 import com.cherryblossomdev.greywire.ui.screens.FriendsViewModel
 import com.cherryblossomdev.greywire.ui.screens.MusicBioViewModel
+import com.cherryblossomdev.greywire.ui.screens.MyPedalsScreen
+import com.cherryblossomdev.greywire.ui.screens.MyPedalsViewModel
 import com.cherryblossomdev.greywire.ui.screens.ProfileBandScreen
 import com.cherryblossomdev.greywire.ui.screens.ProfileMusicBioScreen
 import com.cherryblossomdev.greywire.ui.screens.ProfileBandViewModel
@@ -79,6 +81,7 @@ sealed class Screen(val route: String) {
     object Friends : Screen(GreywireTab.Friends.route)
     object Profile : Screen(GreywireTab.Profile.route)
     object ClaimPedal : Screen("claim-pedal")
+    object MyPedals : Screen("my-pedals")
     // Profile editing (opened from the Profile tab)
     object ProfileEdit : Screen("profile-edit")
     object ProfileMusicBio : Screen("profile-music-bio")
@@ -237,7 +240,8 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                     viewModel = viewModel,
                     onSessionExpired = ::performLogout,
                     onOpenLegal = { navController.navigate(Screen.Legal.route) },
-                    onClaimPedal = { navController.navigate(Screen.ClaimPedal.route) }
+                    onClaimPedal = { navController.navigate(Screen.ClaimPedal.route) },
+                    onOpenMyPedals = { navController.navigate(Screen.MyPedals.route) }
                 )
             }
 
@@ -364,6 +368,16 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                     onBack = { navController.popBackStack() },
                     // Home reloads the membership when it comes back on screen
                     onDone = { navController.popBackStack() },
+                    onSessionExpired = ::performLogout
+                )
+            }
+
+            composable(Screen.MyPedals.route) {
+                val viewModel = remember { MyPedalsViewModel(deps.greywireRepository) }
+                MyPedalsScreen(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onClaimPedal = { navController.navigate(Screen.ClaimPedal.route) },
                     onSessionExpired = ::performLogout
                 )
             }

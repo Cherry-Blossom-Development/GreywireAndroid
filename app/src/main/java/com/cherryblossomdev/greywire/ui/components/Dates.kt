@@ -40,3 +40,9 @@ fun formatCalendarDate(value: String): String =
 /** "3:59 PM" (local time) from a backend timestamp, or "" if it isn't one. */
 fun formatTime(value: String): String =
     parseBackendDate(value)?.let { SimpleDateFormat("h:mm a", Locale.getDefault()).format(it) } ?: ""
+
+/** "Oct 2026" for a calendar date (shown in UTC, as [formatCalendarDate] explains), such as a pedal's build date. */
+fun formatMonthYear(value: String): String =
+    parseBackendDate(value)?.let {
+        SimpleDateFormat("MMM yyyy", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(it)
+    } ?: value
