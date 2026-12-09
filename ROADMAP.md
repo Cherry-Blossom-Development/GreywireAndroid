@@ -23,11 +23,11 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 |-------|---------|----------------|
 | A | Chat tab unread badge | **done** 2026-12-08 (`bb3b09f`) |
 | B | 4.1 My Pedals | **done** 2026-12-08 (`8d206a5`) |
-| C | 3.1 Lyric Lab | **next** |
+| C | 3.1 Lyric Lab | **in progress**: step 1 (API layer) done 2026-12-09 |
 | D | 3.2 Band pages | after C |
 
-**Next session: start C, Lyric Lab (3.1)**, in about four commits:
-1. API layer: `LyricsApiService` (`/api/lyrics`: `GET/POST /songs`, `GET/PUT/DELETE /songs/:id`, `POST /songs/:id/collaborators`, `DELETE /songs/:id/collaborators/:userId`, `GET /standalone`, `GET/POST /`, `PUT/DELETE /:id`, `PUT /songs/:songId/reorder`) and `LyricsRepository` using `authedCall`. Adapt `../Android`'s `data/LyricsRepository.kt` and its models; check the field names against `Breakroom/backend/routes/lyrics.js`. (The iPhone CLAUDE.md says `/api/lyriclab`; the code and the backend use `/api/lyrics`.)
+**C, Lyric Lab (3.1)**, in about four commits (step 1 done 2026-12-09; next is step 2):
+1. **Done 2026-12-09.** Notes for later steps: the backend sends the user's role on a song as `role` (Prosaurus's model reads `user_role`, which is never sent); `PUT /songs/:id` and `PUT /:id` replace every field, so the forms send everything (`SongDraft`, `LyricDraft`); there is no `GET /api/lyrics` list, only `/standalone`. Built but not yet tried against the backend. API layer: `LyricsApiService` (`/api/lyrics`: `GET/POST /songs`, `GET/PUT/DELETE /songs/:id`, `POST /songs/:id/collaborators`, `DELETE /songs/:id/collaborators/:userId`, `GET /standalone`, `GET/POST /`, `PUT/DELETE /:id`, `PUT /songs/:songId/reorder`) and `LyricsRepository` using `authedCall`. Adapt `../Android`'s `data/LyricsRepository.kt` and its models; check the field names against `Breakroom/backend/routes/lyrics.js`. (The iPhone CLAUDE.md says `/api/lyriclab`; the code and the backend use `/api/lyrics`.)
 2. Lyric Lab screen inside the Sessions tab, from a "Lyric Lab" card (as on iOS): sections Songs (status badge Idea/Writing/Complete/Recorded/Released, genre, your role, lyric count) and Ideas (standalone lyrics: preview, mood, status, date); song form (title, description, genre, status, visibility private/collaborators/public, date) for create and edit, delete after confirming; quick idea and idea edit.
 3. Promote to Song: an idea becomes a new song with the idea as its first lyric.
 4. Song detail: lyrics grouped by section (Intro, Verse, Pre-Chorus, Chorus, Bridge, Hook, Outro, Idea, Other) in order, add/edit/delete lyric (section, order, mood, notes, status), and **collaborators: list, add by handle (viewer or editor) and remove** (decided 2026-12-08: Android adds and removes them, as the web does; iOS only lists them, noted in GreywireiPhone's `TODO.md`).
