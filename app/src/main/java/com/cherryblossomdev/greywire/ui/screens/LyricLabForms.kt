@@ -70,6 +70,10 @@ data class SongFormUiState(
     val errorMessage: String? = null,
     /** Saved or deleted: close the form and reload. */
     val done: Boolean = false,
+    /** The song was deleted (so its song screen closes too). */
+    val deleted: Boolean = false,
+    /** After Promote to Song: the new song, to open, as on iOS. */
+    val openAfter: Song? = null,
     val sessionExpired: Boolean = false
 ) {
     val isBusy: Boolean get() = isSaving || isDeleting
@@ -90,7 +94,7 @@ class SongFormViewModel(
      * Promote to Song: the song, once created. If moving the idea into it
      * fails, saving again retries only the move, so there's no second song.
      */
-    private var promotedSongId: Int? = null
+    private var promotedSong: Song? = null
     /** Only the owner can delete a song. */
     val canDelete: Boolean get() = song?.isOwner == true
     val songTitle: String get() = song?.title.orEmpty()
@@ -159,13 +163,16 @@ class SongFormViewModel(
 
     /** Creates the song (unless an earlier try did), then moves the idea into it. */
     private suspend fun promote(idea: Lyric, draft: SongDraft): AuthResult<*> {
-        val songId = promotedSongId ?: when (val created = repository.createSong(draft)) {
-            is AuthResult.Success -> created.data.song?.id ?: return AuthResult.Error("Couldn't create the song")
+        val song = promotedSong ?: when (val created = repository.createSong(draft)) {
+            is AuthResult.Success -> created.data.song ?: return AuthResult.Error("Couldn't create the song")
             is AuthResult.Error -> return created
         }
-        promotedSongId = songId
-        return when (val moved = repository.moveIdeaToSong(idea, songId)) {
-            is AuthResult.Success -> moved
+        promotedSong = song
+        return when (val moved = repository.moveIdeaToSong(idea, song.id)) {
+            is AuthResult.Success -> {
+                _uiState.value = _uiState.value.copy(openAfter = song)
+                moved
+            }
             is AuthResult.Error -> moved.copy(
                 message = "The song was created, but the idea couldn't be moved into it (${moved.message}). Tap Try again."
             )
@@ -175,7 +182,7 @@ class SongFormViewModel(
     /** After a half-done promotion, the button retries the move. */
     val saveLabel: String
         get() = when {
-            promotedSongId != null -> "Try again"
+            promotedSong != null -> "Try again"
             isEditing -> "Save"
             else -> "Create song"
         }
@@ -185,7 +192,7 @@ class SongFormViewModel(
         if (_uiState.value.isBusy) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isDeleting = true, errorMessage = null)
-            finish(repository.deleteSong(song.id)) { copy(isDeleting = false) }
+            finish(repository.deleteSong(song.id)) { copy(isDeleting = false, deleted = true) }
         }
     }
 
@@ -193,6 +200,7 @@ class SongFormViewModel(
         _uiState.value = when (result) {
             is AuthResult.Success -> _uiState.value.idle().copy(done = true)
             is AuthResult.Error -> _uiState.value.idle().copy(
+                deleted = false,
                 sessionExpired = result.unauthorized,
                 errorMessage = result.message
             )
@@ -204,7 +212,8 @@ class SongFormViewModel(
 internal fun SongFormScreen(
     viewModel: SongFormViewModel,
     onBack: () -> Unit,
-    onDone: () -> Unit,
+    /** Saved or deleted; the state says which, and what to open next. */
+    onDone: (SongFormUiState) -> Unit,
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -213,7 +222,7 @@ internal fun SongFormScreen(
     val enabled = !uiState.isBusy
 
     LaunchedEffect(uiState.sessionExpired) { if (uiState.sessionExpired) onSessionExpired() }
-    LaunchedEffect(uiState.done) { if (uiState.done) onDone() }
+    LaunchedEffect(uiState.done) { if (uiState.done) onDone(uiState) }
 
     if (showDatePicker) {
         SongDateDialog(

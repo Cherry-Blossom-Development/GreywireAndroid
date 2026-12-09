@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
 
 enum class LyricLabSection { Songs, Ideas }
 
-/** A form open over the lists. */
+/** A form open over the lists or the open song. */
 sealed class LyricLabForm {
     object NewSong : LyricLabForm()
     data class EditSong(val song: Song) : LyricLabForm()
@@ -98,6 +98,8 @@ sealed class LyricLabForm {
     data class EditIdea(val idea: Lyric) : LyricLabForm()
     /** Promote to Song: a new song, with the idea as its first lyric. */
     data class PromoteIdea(val idea: Lyric) : LyricLabForm()
+    data class AddLyric(val songId: Int, val nextOrder: Int) : LyricLabForm()
+    data class EditLyric(val songId: Int, val lyric: Lyric) : LyricLabForm()
 }
 
 data class LyricLabUiState(
@@ -107,6 +109,12 @@ data class LyricLabUiState(
     val form: LyricLabForm? = null,
     /** A new one each time a form opens, so its view model starts fresh. */
     val formKey: Int = 0,
+    /** The song being shown (SongScreen.kt), if any; forms open over it. */
+    val openSong: Song? = null,
+    /** A new one each time a song opens, for its view model. */
+    val songKey: Int = 0,
+    /** Bumped when a form over the song changed something, so it reloads. */
+    val songReload: Int = 0,
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
@@ -129,18 +137,35 @@ class LyricLabViewModel(private val repository: LyricsRepository) : ViewModel() 
         _uiState.value = _uiState.value.copy(form = form, formKey = _uiState.value.formKey + 1)
     }
 
+    fun openSong(song: Song) {
+        _uiState.value = _uiState.value.copy(openSong = song, songKey = _uiState.value.songKey + 1)
+    }
+
+    /** Back from a song: reload, as its lyric count or details may have changed. */
+    fun closeSong() {
+        _uiState.value = _uiState.value.copy(openSong = null)
+        load()
+    }
+
     /**
      * Back from a form. After a change, reload (a deleted song's lyrics become
-     * ideas) and show the section the change was in.
+     * ideas) and show the section the change was in. A deleted song's screen
+     * closes; after Promote to Song, [openAfter] opens.
      */
-    fun closeForm(changed: Boolean) {
-        val form = _uiState.value.form
-        val section = when (form) {
+    fun closeForm(changed: Boolean, songDeleted: Boolean = false, openAfter: Song? = null) {
+        val state = _uiState.value
+        val section = when (state.form) {
             is LyricLabForm.QuickIdea, is LyricLabForm.EditIdea -> LyricLabSection.Ideas
-            is LyricLabForm.NewSong, is LyricLabForm.EditSong, is LyricLabForm.PromoteIdea -> LyricLabSection.Songs
-            null -> _uiState.value.section
+            null, is LyricLabForm.AddLyric, is LyricLabForm.EditLyric -> state.section
+            else -> LyricLabSection.Songs
         }
-        _uiState.value = _uiState.value.copy(form = null, section = if (changed) section else _uiState.value.section)
+        _uiState.value = state.copy(
+            form = null,
+            section = if (changed) section else state.section,
+            openSong = if (songDeleted) null else state.openSong,
+            songReload = if (changed) state.songReload + 1 else state.songReload
+        )
+        if (openAfter != null) openSong(openAfter)
         if (changed) load()
     }
 
@@ -205,10 +230,42 @@ internal fun LyricLabScreen(
         if (uiState.sessionExpired) onSessionExpired()
     }
 
+    val openSong = uiState.openSong
     when (val form = uiState.form) {
-        null -> {
+        null -> if (openSong != null) {
+            BackHandler(onBack = viewModel::closeSong)
+            // Held by the tab's back stack entry, so the song keeps its state under a form
+            val songViewModel = viewModel(key = "song-${openSong.id}-${uiState.songKey}") {
+                SongDetailViewModel(repository, openSong.id, openSong)
+            }
+            SongScreen(
+                songViewModel,
+                reloadKey = uiState.songReload,
+                onBack = viewModel::closeSong,
+                onEditSong = { viewModel.openForm(LyricLabForm.EditSong(it)) },
+                onAddLyric = { viewModel.openForm(LyricLabForm.AddLyric(openSong.id, it)) },
+                onEditLyric = { viewModel.openForm(LyricLabForm.EditLyric(openSong.id, it)) },
+                onSessionExpired = viewModel::onSessionExpired
+            )
+        } else {
             BackHandler(onBack = onBack)
             LyricLabLists(uiState, viewModel, onBack)
+        }
+        is LyricLabForm.AddLyric, is LyricLabForm.EditLyric -> {
+            val songId = (form as? LyricLabForm.AddLyric)?.songId ?: (form as LyricLabForm.EditLyric).songId
+            val lyric = (form as? LyricLabForm.EditLyric)?.lyric
+            val nextOrder = (form as? LyricLabForm.AddLyric)?.nextOrder ?: 1
+            val formViewModel = viewModel(key = "lyric-form-${uiState.formKey}") {
+                LyricFormViewModel(repository, songId, lyric, nextOrder)
+            }
+            val isBusy = formViewModel.uiState.collectAsState().value.isBusy
+            BackHandler { if (!isBusy) viewModel.closeForm(changed = false) }
+            LyricFormScreen(
+                formViewModel,
+                onBack = { viewModel.closeForm(changed = false) },
+                onDone = { viewModel.closeForm(changed = true) },
+                onSessionExpired = viewModel::onSessionExpired
+            )
         }
         is LyricLabForm.NewSong, is LyricLabForm.EditSong, is LyricLabForm.PromoteIdea -> {
             val song = (form as? LyricLabForm.EditSong)?.song
@@ -219,7 +276,7 @@ internal fun LyricLabScreen(
             SongFormScreen(
                 formViewModel,
                 onBack = { viewModel.closeForm(changed = false) },
-                onDone = { viewModel.closeForm(changed = true) },
+                onDone = { viewModel.closeForm(changed = true, songDeleted = it.deleted, openAfter = it.openAfter) },
                 onSessionExpired = viewModel::onSessionExpired
             )
         }
@@ -273,10 +330,7 @@ private fun LyricLabLists(uiState: LyricLabUiState, viewModel: LyricLabViewModel
             ) {
                 uiState.errorMessage?.let { ErrorText(it, Modifier.testTag("lyric-lab-error")) }
                 when (uiState.section) {
-                    LyricLabSection.Songs -> SongsSection(uiState, onOpen = { song ->
-                        // Viewers can't edit; the song screen (step 4) will open for everyone
-                        if (song.canEdit) viewModel.openForm(LyricLabForm.EditSong(song))
-                    })
+                    LyricLabSection.Songs -> SongsSection(uiState, onOpen = viewModel::openSong)
                     LyricLabSection.Ideas -> IdeasSection(uiState.ideas, onOpen = {
                         viewModel.openForm(LyricLabForm.EditIdea(it))
                     })
@@ -351,7 +405,7 @@ private fun SongRow(song: Song, onOpen: (Song) -> Unit) {
     GreywireCard(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = song.canEdit) { onOpen(song) }
+            .clickable { onOpen(song) }
             .testTag("song-${song.id}")
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,7 +482,7 @@ private fun IdeaRow(idea: Lyric, onOpen: (Lyric) -> Unit) {
         Text(idea.preview, style = MaterialTheme.typography.bodyMedium, color = GreywireText, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            idea.mood?.takeIf { it.isNotBlank() }?.let { Badge(it, MoodColor) }
+            idea.mood?.takeIf { it.isNotBlank() }?.let { Badge(it, MoodBadgeColor) }
             Badge(idea.lyricStatus.label, lyricStatusColor(idea.lyricStatus))
             Spacer(Modifier.weight(1f))
             idea.createdAt?.let { Text(formatShortDate(it), style = MonoSmallStyle, color = GreywireMuted) }
@@ -454,7 +508,7 @@ internal fun Badge(text: String, color: Color, background: Color = color.copy(al
 // these are lightened to read on the dark background.
 private val StatusBlue = Color(0xFF6FA8DC)
 private val StatusPurple = Color(0xFFB48EDB)
-private val MoodColor = StatusPurple
+internal val MoodBadgeColor = StatusPurple
 
 internal fun songStatusColor(status: SongStatus): Color = when (status) {
     SongStatus.IDEA -> GreywireMuted
