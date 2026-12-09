@@ -15,7 +15,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-08)
+## Where we left off (updated 2026-12-09)
 
 **2026-12-08: iPhone caught up, and added four features Android lacks.** GreywireiPhone (pulled 2026-12-08, up to `e1c0855`) now has everything Android had (2.2 upload and delete, 2.5 Bands, 2.6 Set lists, 2.7 live chat, 2.8 Find and Blocked, 2.9/2.10 Profile and Settings, Block and Report), plus four features Android didn't have yet. The plan to match them, agreed 2026-12-08:
 
@@ -39,7 +39,7 @@ Use iOS's test tags (`lyric-lab-card`, `lyric-lab-screen`, `lyric-lab-add-button
 
 **For iPhone (noticed 2026-12-08):** Lyric Lab collaborators can't be added or removed (the API calls exist in `APIClient`, but no view uses them); noted in GreywireiPhone's `TODO.md`. The iPhone music bio editor saves plain text (Android keeps the web's formatting).
 
-Stopped 2026-12-08: A and B committed and pushed; test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy.
+Stopped 2026-12-09: C (3.1 Lyric Lab) done in four commits and pushed; test backend container stopped, emulator closed, Docker Desktop quit. Nothing new to deploy. **Next session: start D, Band pages (3.2)**, with the web route first (see below). Open for Dallas: whether the EULA and Privacy Policy should mention that lyrics are shared with Prosaurus (3.4, below). The Pixel 7 emulator is out of storage; use Pixel_9_API_35, which has the app.
 
 ### Earlier (2026-12-02)
 
