@@ -96,6 +96,8 @@ sealed class LyricLabForm {
     data class EditSong(val song: Song) : LyricLabForm()
     object QuickIdea : LyricLabForm()
     data class EditIdea(val idea: Lyric) : LyricLabForm()
+    /** Promote to Song: a new song, with the idea as its first lyric. */
+    data class PromoteIdea(val idea: Lyric) : LyricLabForm()
 }
 
 data class LyricLabUiState(
@@ -135,7 +137,7 @@ class LyricLabViewModel(private val repository: LyricsRepository) : ViewModel() 
         val form = _uiState.value.form
         val section = when (form) {
             is LyricLabForm.QuickIdea, is LyricLabForm.EditIdea -> LyricLabSection.Ideas
-            is LyricLabForm.NewSong, is LyricLabForm.EditSong -> LyricLabSection.Songs
+            is LyricLabForm.NewSong, is LyricLabForm.EditSong, is LyricLabForm.PromoteIdea -> LyricLabSection.Songs
             null -> _uiState.value.section
         }
         _uiState.value = _uiState.value.copy(form = null, section = if (changed) section else _uiState.value.section)
@@ -208,9 +210,10 @@ internal fun LyricLabScreen(
             BackHandler(onBack = onBack)
             LyricLabLists(uiState, viewModel, onBack)
         }
-        is LyricLabForm.NewSong, is LyricLabForm.EditSong -> {
+        is LyricLabForm.NewSong, is LyricLabForm.EditSong, is LyricLabForm.PromoteIdea -> {
             val song = (form as? LyricLabForm.EditSong)?.song
-            val formViewModel = viewModel(key = "song-form-${uiState.formKey}") { SongFormViewModel(repository, song) }
+            val idea = (form as? LyricLabForm.PromoteIdea)?.idea
+            val formViewModel = viewModel(key = "song-form-${uiState.formKey}") { SongFormViewModel(repository, song, idea) }
             val isBusy = formViewModel.uiState.collectAsState().value.isBusy
             BackHandler { if (!isBusy) viewModel.closeForm(changed = false) }
             SongFormScreen(
@@ -228,6 +231,7 @@ internal fun LyricLabScreen(
             IdeaFormScreen(
                 formViewModel,
                 onBack = { viewModel.closeForm(changed = false) },
+                onPromote = { idea?.let { viewModel.openForm(LyricLabForm.PromoteIdea(it)) } },
                 onDone = { viewModel.closeForm(changed = true) },
                 onSessionExpired = viewModel::onSessionExpired
             )

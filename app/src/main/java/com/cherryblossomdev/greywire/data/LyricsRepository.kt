@@ -139,19 +139,11 @@ class LyricsRepository(
         authedCall(tokenManager, "Couldn't delete the lyric") { api.deleteLyric(it, lyricId) }
 
     /**
-     * Promote to Song: creates a song from [draft] and moves [idea] into it as
-     * its first lyric, keeping the idea's text and details. If the move fails,
-     * the song is still there (the error says so) and the idea stays an idea.
+     * The second half of Promote to Song (after [createSong]): moves [idea]
+     * into the new song, keeping its text and details, as iOS does.
      */
-    suspend fun promoteIdea(idea: Lyric, draft: SongDraft): AuthResult<SongResponse> {
-        val created = createSong(draft)
-        if (created !is AuthResult.Success) return created
-        val song = created.data.song ?: return AuthResult.Error("Couldn't create the song")
-        val moved = updateLyric(idea.id, LyricDraft.of(idea),moveToSongId = song.id)
-        return if (moved is AuthResult.Error) {
-            moved.copy(message = "The song was created, but the idea couldn't be moved into it: ${moved.message}")
-        } else {
-            created
+    suspend fun moveIdeaToSong(idea: Lyric, songId: Int): AuthResult<LyricResponse> =
+        authedCall(tokenManager, "Couldn't move the idea into the song") {
+            api.updateLyric(it, idea.id, LyricDraft.of(idea).toRequest(songId))
         }
-    }
 }

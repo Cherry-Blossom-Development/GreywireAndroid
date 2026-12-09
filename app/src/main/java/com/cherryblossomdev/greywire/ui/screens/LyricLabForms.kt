@@ -78,16 +78,33 @@ data class SongFormUiState(
 class SongFormViewModel(
     private val repository: LyricsRepository,
     /** Null for a new song. */
-    private val song: Song?
+    private val song: Song?,
+    /** Promote to Song: the idea that becomes the new song's first lyric. */
+    private val promoting: Lyric? = null
 ) : ViewModel() {
 
     val isEditing: Boolean get() = song != null
+    val isPromoting: Boolean get() = promoting != null
+
+    /**
+     * Promote to Song: the song, once created. If moving the idea into it
+     * fails, saving again retries only the move, so there's no second song.
+     */
+    private var promotedSongId: Int? = null
     /** Only the owner can delete a song. */
     val canDelete: Boolean get() = song?.isOwner == true
     val songTitle: String get() = song?.title.orEmpty()
 
     private val _uiState = MutableStateFlow(
-        if (song == null) {
+        if (promoting != null) {
+            // As on iOS: the idea's title or first line, and already being written
+            SongFormUiState(
+                title = (promoting.title?.takeIf { it.isNotBlank() }
+                    ?: promoting.content.lines().firstOrNull { it.isNotBlank() }.orEmpty()).trim().take(255),
+                status = SongStatus.WRITING,
+                dateMillis = todayUtcMillis()
+            )
+        } else if (song == null) {
             // A new song is dated today, as on iOS
             SongFormUiState(dateMillis = todayUtcMillis())
         } else {
@@ -131,10 +148,37 @@ class SongFormViewModel(
         )
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, errorMessage = null)
-            val result = if (song == null) repository.createSong(draft) else repository.updateSong(song.id, draft)
+            val result = when {
+                promoting != null -> promote(promoting, draft)
+                song == null -> repository.createSong(draft)
+                else -> repository.updateSong(song.id, draft)
+            }
             finish(result) { copy(isSaving = false) }
         }
     }
+
+    /** Creates the song (unless an earlier try did), then moves the idea into it. */
+    private suspend fun promote(idea: Lyric, draft: SongDraft): AuthResult<*> {
+        val songId = promotedSongId ?: when (val created = repository.createSong(draft)) {
+            is AuthResult.Success -> created.data.song?.id ?: return AuthResult.Error("Couldn't create the song")
+            is AuthResult.Error -> return created
+        }
+        promotedSongId = songId
+        return when (val moved = repository.moveIdeaToSong(idea, songId)) {
+            is AuthResult.Success -> moved
+            is AuthResult.Error -> moved.copy(
+                message = "The song was created, but the idea couldn't be moved into it (${moved.message}). Tap Try again."
+            )
+        }
+    }
+
+    /** After a half-done promotion, the button retries the move. */
+    val saveLabel: String
+        get() = when {
+            promotedSongId != null -> "Try again"
+            isEditing -> "Save"
+            else -> "Create song"
+        }
 
     fun delete() {
         val song = song ?: return
@@ -196,10 +240,26 @@ internal fun SongFormScreen(
     }
 
     ProfileFormFrame(
-        title = if (viewModel.isEditing) "Edit song" else "New song",
-        testTag = if (viewModel.isEditing) "edit-song-screen" else "new-song-screen",
+        title = when {
+            viewModel.isPromoting -> "Promote to song"
+            viewModel.isEditing -> "Edit song"
+            else -> "New song"
+        },
+        testTag = when {
+            viewModel.isPromoting -> "promote-song-screen"
+            viewModel.isEditing -> "edit-song-screen"
+            else -> "new-song-screen"
+        },
         onBack = if (uiState.isBusy) null else onBack
     ) {
+        if (viewModel.isPromoting) {
+            Text(
+                "A new song, with your idea as its first lyric. The idea leaves your ideas and goes into the song.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = GreywireMuted
+            )
+            Spacer(Modifier.height(16.dp))
+        }
         ProfileTextField(
             value = uiState.title,
             onValueChange = viewModel::setTitle,
@@ -287,7 +347,7 @@ internal fun SongFormScreen(
             isSaving = uiState.isSaving,
             onClick = viewModel::save,
             testTag = "song-save-button",
-            label = if (viewModel.isEditing) "Save" else "Create song"
+            label = viewModel.saveLabel
         )
         if (viewModel.canDelete) {
             Spacer(Modifier.height(12.dp))
@@ -334,6 +394,14 @@ class IdeaFormViewModel(
         )
     )
     val uiState: StateFlow<IdeaFormUiState> = _uiState
+
+    /** The form as loaded, to tell whether it has unsaved changes. */
+    private val initial = _uiState.value
+
+    /** Promote to Song uses the idea as saved, so it waits until changes are saved or undone. */
+    fun hasChanges(state: IdeaFormUiState): Boolean =
+        state.title != initial.title || state.content != initial.content || state.mood != initial.mood ||
+            state.notes != initial.notes || state.status != initial.status
 
     private fun update(change: IdeaFormUiState.() -> IdeaFormUiState) {
         _uiState.value = _uiState.value.change().copy(errorMessage = null)
@@ -400,6 +468,7 @@ class IdeaFormViewModel(
 internal fun IdeaFormScreen(
     viewModel: IdeaFormViewModel,
     onBack: () -> Unit,
+    onPromote: () -> Unit,
     onDone: () -> Unit,
     onSessionExpired: () -> Unit
 ) {
@@ -481,6 +550,24 @@ internal fun IdeaFormScreen(
         Spacer(Modifier.height(24.dp))
         SaveButton(isSaving = uiState.isSaving, onClick = viewModel::save, testTag = "idea-save-button")
         if (viewModel.isEditing) {
+            val unsaved = viewModel.hasChanges(uiState)
+            Spacer(Modifier.height(12.dp))
+            GreywireGhostButton(
+                onClick = onPromote,
+                enabled = enabled && !unsaved,
+                modifier = Modifier.fillMaxWidth().testTag("promote-idea-button")
+            ) {
+                Text("Promote to song")
+            }
+            if (unsaved) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Save your changes first to promote this idea.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GreywireMuted,
+                    modifier = Modifier.testTag("promote-save-first")
+                )
+            }
             Spacer(Modifier.height(12.dp))
             DeleteButton("Delete idea", uiState.isDeleting, enabled, "delete-idea-button") { confirmDelete = true }
         }
