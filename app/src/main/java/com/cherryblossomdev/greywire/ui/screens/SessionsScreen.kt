@@ -65,6 +65,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.cherryblossomdev.greywire.data.AuthResult
 import com.cherryblossomdev.greywire.data.BandsRepository
 import com.cherryblossomdev.greywire.data.FriendsRepository
+import com.cherryblossomdev.greywire.data.LyricsRepository
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.network.Band
 import com.cherryblossomdev.greywire.network.Session
@@ -103,7 +104,8 @@ import java.util.Locale
 // The Sessions tab (roadmap 2.2 and 2.4, in part): the user's recordings and
 // their bandmates', playback, 1-10 ratings, uploading (SessionUploadScreen)
 // and deleting your own. A session and the upload form open inside the tab,
-// as on iOS. Recording, comments and sharing come later. The Bands section
+// as on iOS. Recording, comments and sharing come later. Lyric Lab (roadmap
+// 3.1, LyricLabScreen.kt) opens inside the tab from a card on My Sessions. The Bands section
 // (roadmap 2.5, BandsScreen.kt) lists the user's bands and invites; a band
 // and the create form also open inside the tab.
 
@@ -131,6 +133,8 @@ data class SessionsUiState(
     val isUploadOpen: Boolean = false,
     /** A new one each time the upload form opens, so it starts empty but keeps its contents under the paywall. */
     val uploadFormKey: Int = 0,
+    /** Lyric Lab (roadmap 3.1) is showing. */
+    val isLyricLabOpen: Boolean = false,
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
@@ -170,6 +174,14 @@ class SessionsViewModel(
             section = if (uploaded) SessionsSection.Mine else _uiState.value.section
         )
         if (uploaded) load()
+    }
+
+    fun openLyricLab() {
+        _uiState.value = _uiState.value.copy(isLyricLabOpen = true)
+    }
+
+    fun closeLyricLab() {
+        _uiState.value = _uiState.value.copy(isLyricLabOpen = false)
     }
 
     fun openBand(bandId: Int) {
@@ -309,6 +321,7 @@ fun SessionsScreen(
     repository: SessionsRepository,
     bandsRepository: BandsRepository,
     friendsRepository: FriendsRepository,
+    lyricsRepository: LyricsRepository,
     onShowPaywall: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
     onSessionExpired: () -> Unit
@@ -341,6 +354,15 @@ fun SessionsScreen(
             onBack = cancelUpload,
             onUploaded = { viewModel.closeUpload(uploaded = true) },
             onShowPaywall = onShowPaywall,
+            onSessionExpired = viewModel::onSessionExpired
+        )
+    } else if (uiState.isLyricLabOpen) {
+        // Held by the tab's back stack entry, so Lyric Lab keeps its lists and section
+        val lyricLabViewModel = viewModel(key = "lyric-lab") { LyricLabViewModel(lyricsRepository) }
+        LyricLabScreen(
+            lyricLabViewModel,
+            repository = lyricsRepository,
+            onBack = viewModel::closeLyricLab,
             onSessionExpired = viewModel::onSessionExpired
         )
     } else if (openSession != null) {
@@ -435,6 +457,8 @@ private fun SessionsListScreen(uiState: SessionsUiState, viewModel: SessionsView
                 when (uiState.section) {
                     SessionsSection.Mine -> if (uiState.mySessions.isEmpty()) {
                         UploadButton(viewModel::openUpload)
+                        Spacer(Modifier.height(12.dp))
+                        LyricLabCard(viewModel::openLyricLab)
                         Spacer(Modifier.height(16.dp))
                         EmptyStateCard(
                             "No recordings yet",
@@ -442,6 +466,8 @@ private fun SessionsListScreen(uiState: SessionsUiState, viewModel: SessionsView
                         )
                     } else {
                         UploadButton(viewModel::openUpload)
+                        Spacer(Modifier.height(12.dp))
+                        LyricLabCard(viewModel::openLyricLab)
                         Spacer(Modifier.height(16.dp))
                         Eyebrow(countLabel(uiState.mySessions.size, "recording"))
                         Spacer(Modifier.height(2.dp))

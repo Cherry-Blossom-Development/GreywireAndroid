@@ -254,6 +254,7 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                     repository = deps.sessionsRepository,
                     bandsRepository = deps.bandsRepository,
                     friendsRepository = deps.friendsRepository,
+                    lyricsRepository = deps.lyricsRepository,
                     onShowPaywall = ::showPaywall,
                     onOpenProfile = { navController.navigate(Screen.UserProfile.route(it)) },
                     onSessionExpired = ::performLogout

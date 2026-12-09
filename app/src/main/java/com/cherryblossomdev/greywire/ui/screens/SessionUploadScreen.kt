@@ -337,7 +337,7 @@ class SessionUploadViewModel(
 }
 
 /** Today as UTC midnight of the local date, the way DatePicker counts. */
-private fun todayUtcMillis(): Long {
+internal fun todayUtcMillis(): Long {
     val local = Calendar.getInstance()
     return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
         clear()
@@ -345,13 +345,13 @@ private fun todayUtcMillis(): Long {
     }.timeInMillis
 }
 
-private fun utcFormat(pattern: String) = SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+internal fun utcFormat(pattern: String) = SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
 /** "2026-11-24", what the backend takes for recorded_at. */
-private fun formatApiDate(millis: Long): String = utcFormat("yyyy-MM-dd").format(millis)
+internal fun formatApiDate(millis: Long): String = utcFormat("yyyy-MM-dd").format(millis)
 
 /** "Nov 24, 2026", like the rest of the app. */
-private fun formatPickedDate(millis: Long): String = utcFormat("MMM d, yyyy").format(millis)
+internal fun formatPickedDate(millis: Long): String = utcFormat("MMM d, yyyy").format(millis)
 
 /** "4.2 MB". */
 private fun formatFileSize(bytes: Long): String = String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
@@ -647,7 +647,7 @@ internal fun ChoiceButton(label: String, selected: Boolean, enabled: Boolean, on
     }
 }
 
-/** A dropdown of [options] (id to name) plus a "none" choice. */
+/** A dropdown of [options] (id to name) plus a "none" choice, unless [allowNone] is false. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickerField(
@@ -657,7 +657,8 @@ internal fun PickerField(
     selectedId: Int?,
     enabled: Boolean,
     onSelect: (Int?) -> Unit,
-    testTag: String
+    testTag: String,
+    allowNone: Boolean = true
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
@@ -681,10 +682,12 @@ internal fun PickerField(
             containerColor = GreywireSurface,
             modifier = Modifier.popupTestTags()
         ) {
-            DropdownMenuItem(
-                text = { Text(noneLabel, color = GreywireMuted) },
-                onClick = { onSelect(null); expanded = false }
-            )
+            if (allowNone) {
+                DropdownMenuItem(
+                    text = { Text(noneLabel, color = GreywireMuted) },
+                    onClick = { onSelect(null); expanded = false }
+                )
+            }
             options.forEach { (id, name) ->
                 DropdownMenuItem(
                     text = { Text(name, color = GreywireText) },

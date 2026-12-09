@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -121,7 +122,12 @@ fun GreywireHeader(action: (@Composable () -> Unit)? = null) {
  * (The site has no equivalent; it matches the iOS app's inline navigation bar.)
  */
 @Composable
-fun GreywireTopBar(title: String, onBack: (() -> Unit)? = null) {
+fun GreywireTopBar(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    /** Icon buttons at the right end, such as an add button. */
+    actions: (@Composable RowScope.() -> Unit)? = null
+) {
     Column {
         Box(
             modifier = Modifier
@@ -146,6 +152,9 @@ fun GreywireTopBar(title: String, onBack: (() -> Unit)? = null) {
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 56.dp).semantics { heading() }
             )
+            if (actions != null) {
+                Row(modifier = Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
         }
         HorizontalDivider(color = GreywireLine, thickness = 1.dp)
     }
