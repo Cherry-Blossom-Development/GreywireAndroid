@@ -31,7 +31,7 @@ class AppContainer(context: Context) {
     val socketManager by lazy { SocketManager(tokenManager) }
     val chatRepository by lazy { ChatRepository(RetrofitClient.chatApiService, tokenManager, socketManager) }
     val sessionsRepository by lazy { SessionsRepository(RetrofitClient.sessionsApiService, RetrofitClient.sessionsUploadApiService, tokenManager) }
-    val bandsRepository by lazy { BandsRepository(RetrofitClient.bandsApiService, tokenManager) }
+    val bandsRepository by lazy { BandsRepository(RetrofitClient.bandsApiService, RetrofitClient.bandsUploadApiService, tokenManager) }
     val lyricsRepository by lazy { LyricsRepository(RetrofitClient.lyricsApiService, tokenManager) }
     val friendsRepository by lazy { FriendsRepository(RetrofitClient.friendsApiService, tokenManager) }
     val moderationRepository by lazy { ModerationRepository(RetrofitClient.moderationApiService, tokenManager) }

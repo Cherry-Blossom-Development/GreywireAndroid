@@ -139,6 +139,18 @@ object RetrofitClient {
     /** [ProfileApiService] without body logging; use it for [ProfileApiService.uploadPhoto]. */
     val profileUploadApiService: ProfileApiService = uploadRetrofit.create(ProfileApiService::class.java)
 
+    /** [BandsApiService] without body logging; use it for [BandsApiService.uploadPageBackground]. */
+    val bandsUploadApiService: BandsApiService = uploadRetrofit.create(BandsApiService::class.java)
+
+    /**
+     * The Greywire web community, where public pages such as band pages live.
+     * Always production: the test backends have no Greywire web front end.
+     */
+    const val COMMUNITY_URL = "https://community.greywirestudio.com/"
+
+    /** A band's public page on the Greywire community. */
+    fun bandPageUrl(bandUrl: String): String = "${COMMUNITY_URL}band/$bandUrl"
+
     /** A file the backend serves from S3, such as a profile photo: `/api/uploads/<path>`. */
     fun uploadUrl(path: String): String = "${BASE_URL}api/uploads/$path"
 

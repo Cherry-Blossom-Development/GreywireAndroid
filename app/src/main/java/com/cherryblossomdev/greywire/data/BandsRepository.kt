@@ -1,6 +1,11 @@
 package com.cherryblossomdev.greywire.data
 
 import com.cherryblossomdev.greywire.network.BandDetailResponse
+import com.cherryblossomdev.greywire.network.BandPageBackgroundResponse
+import com.cherryblossomdev.greywire.network.BandPageInstrumentsRequest
+import com.cherryblossomdev.greywire.network.BandPageSettings
+import com.cherryblossomdev.greywire.network.BandPageSongsRequest
+import com.cherryblossomdev.greywire.network.BandPageUpdate
 import com.cherryblossomdev.greywire.network.BandEmailInviteRequest
 import com.cherryblossomdev.greywire.network.BandInviteAnswer
 import com.cherryblossomdev.greywire.network.BandInviteRequest
@@ -12,10 +17,15 @@ import com.cherryblossomdev.greywire.network.SetlistResponse
 import com.cherryblossomdev.greywire.network.SetlistSongsRequest
 import com.cherryblossomdev.greywire.network.SetlistSongsResponse
 import com.cherryblossomdev.greywire.network.SetlistsResponse
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Bands (roadmap 2.5). The list of the user's bands is [SessionsRepository.getBands]. */
 class BandsRepository(
     private val api: BandsApiService,
+    /** [api] without body logging, for the band page background upload. */
+    private val uploadApi: BandsApiService,
     private val tokenManager: TokenManager
 ) {
     /** The signed-in user's handle, to find them in a band's members. */
@@ -79,4 +89,29 @@ class BandsRepository(
         authedCall(tokenManager, "Couldn't save the songs") {
             api.saveSetlistSongs(it, bandId, setlistId, SetlistSongsRequest(songs))
         }
+
+    // ─── Band page (roadmap 3.2; owner only) ───
+
+    /** Also creates the page's row on first load, which [updatePage] needs. */
+    suspend fun getPage(bandId: Int): AuthResult<BandPageSettings> =
+        authedCall(tokenManager, "Couldn't load the band page") { api.getPage(it, bandId) }
+
+    suspend fun updatePage(bandId: Int, update: BandPageUpdate): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't save the band page") { api.updatePage(it, bandId, update) }
+
+    suspend fun uploadPageBackground(bandId: Int, jpeg: ByteArray): AuthResult<BandPageBackgroundResponse> {
+        val part = MultipartBody.Part.createFormData("photo", "background.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+        return authedCall(tokenManager, "Couldn't upload the photo") { uploadApi.uploadPageBackground(it, bandId, part) }
+    }
+
+    suspend fun removePageBackground(bandId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't remove the photo") { api.removePageBackground(it, bandId) }
+
+    suspend fun setPageMemberInstruments(bandId: Int, userId: Int, instrumentIds: List<Int>): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't save the instruments") {
+            api.setPageMemberInstruments(it, bandId, userId, BandPageInstrumentsRequest(instrumentIds))
+        }
+
+    suspend fun setPageSongs(bandId: Int, sessionIds: List<Int>): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't save the featured songs") { api.setPageSongs(it, bandId, BandPageSongsRequest(sessionIds)) }
 }
