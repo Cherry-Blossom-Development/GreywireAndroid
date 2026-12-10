@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -347,6 +348,7 @@ internal fun BandDetailScreen(
     val uiState by viewModel.uiState.collectAsState()
     var isInviting by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
+    var isEditingPage by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(uiState.sessionExpired) { if (uiState.sessionExpired) onSessionExpired() }
@@ -383,6 +385,12 @@ internal fun BandDetailScreen(
                 onSessionExpired = onSessionExpired
             )
         }
+        isEditingPage && band != null -> {
+            val closePage = { isEditingPage = false }
+            BackHandler(onBack = closePage)
+            val pageViewModel = remember(band.id) { BandPageViewModel(repository, band.id) }
+            BandPageScreen(pageViewModel, onBack = closePage, onSessionExpired = onSessionExpired)
+        }
         isInviting && band != null -> {
             val closeInvite = {
                 viewModel.closeInvite()
@@ -398,6 +406,7 @@ internal fun BandDetailScreen(
             onBack = onBack,
             onInvite = { isInviting = true },
             onEdit = { isEditing = true },
+            onBandPage = { isEditingPage = true },
             onOpenSession = onOpenSession,
             onOpenProfile = onOpenProfile
         )
@@ -419,6 +428,7 @@ private fun BandDetailContent(
     onBack: () -> Unit,
     onInvite: () -> Unit,
     onEdit: () -> Unit,
+    onBandPage: () -> Unit,
     onOpenSession: (Session) -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
@@ -515,6 +525,13 @@ private fun BandDetailContent(
                     Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Invite members")
+                }
+                Spacer(Modifier.height(12.dp))
+                // The band's public page on the Greywire community (roadmap 3.2)
+                GreywireGhostButton(onClick = onBandPage, modifier = Modifier.fillMaxWidth().testTag("band-page-button")) {
+                    Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Band page", style = MaterialTheme.typography.labelMedium)
                 }
             }
             Spacer(Modifier.height(24.dp))
