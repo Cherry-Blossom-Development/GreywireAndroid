@@ -17,6 +17,8 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-11)
 
+**Stopped 2026-12-11:** 3.4 (legal wording) done in all three places and deployed; everything committed and pushed (GreywireAndroid `2be225d`, `cd106b8`; GreywireiPhone `7462ee3`; Breakroom `818e7fb`). Emulator closed, Docker Desktop quit, the test backend wasn't started. **Next session: pick what's next**: 3 Chat extras, 4 Sessions extras, or 6 iPhone catch-up on the Mac (band page fixes and Lyric Lab notes below; pull first, the legal text commit was made from Windows). Open for Dallas: Prosaurus's own EULA and Privacy Policy don't say the account is shared with Greywire; fix them too?
+
 **2026-12-11:** 3.4 done (legal wording, see Phase 3 notes). Decided: `EMAILNANNY_CLIENT_ID`/`EMAILNANNY_CLIENT_SECRET` aren't needed for Greywire; ignore the docker compose warning. The Pixel_7_API_34 emulator is usable again: its 6 GB data partition was full of Play Store updates to Google apps; the updates were removed and the apps disabled (2.5 GB free), and `config.ini` now asks for 16 GB, which takes effect only after a wipe. The web part (Breakroom `818e7fb`, frontend only) is deployed to production; the old `index.html` is `~/prosaurus-index.html.bak-20261211` on the server.
 
 **2026-12-08: iPhone caught up, and added four features Android lacks.** GreywireiPhone (pulled 2026-12-08, up to `e1c0855`) now has everything Android had (2.2 upload and delete, 2.5 Bands, 2.6 Set lists, 2.7 live chat, 2.8 Find and Blocked, 2.9/2.10 Profile and Settings, Block and Report), plus four features Android didn't have yet. The plan to match them, agreed 2026-12-08:
