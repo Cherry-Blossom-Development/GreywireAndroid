@@ -17,7 +17,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-11)
 
-**2026-12-11:** 3.4 done (legal wording, see Phase 3 notes). Decided: `EMAILNANNY_CLIENT_ID`/`EMAILNANNY_CLIENT_SECRET` aren't needed for Greywire; ignore the docker compose warning. The Pixel_7_API_34 emulator is usable again: its 6 GB data partition was full of Play Store updates to Google apps; the updates were removed and the apps disabled (2.5 GB free), and `config.ini` now asks for 16 GB, which takes effect only after a wipe. The web part of 3.4 (Breakroom) still needs deploying.
+**2026-12-11:** 3.4 done (legal wording, see Phase 3 notes). Decided: `EMAILNANNY_CLIENT_ID`/`EMAILNANNY_CLIENT_SECRET` aren't needed for Greywire; ignore the docker compose warning. The Pixel_7_API_34 emulator is usable again: its 6 GB data partition was full of Play Store updates to Google apps; the updates were removed and the apps disabled (2.5 GB free), and `config.ini` now asks for 16 GB, which takes effect only after a wipe. The web part (Breakroom `818e7fb`, frontend only) is deployed to production; the old `index.html` is `~/prosaurus-index.html.bak-20261211` on the server.
 
 **2026-12-08: iPhone caught up, and added four features Android lacks.** GreywireiPhone (pulled 2026-12-08, up to `e1c0855`) now has everything Android had (2.2 upload and delete, 2.5 Bands, 2.6 Set lists, 2.7 live chat, 2.8 Find and Blocked, 2.9/2.10 Profile and Settings, Block and Report), plus four features Android didn't have yet. The plan to match them, agreed 2026-12-08:
 
@@ -231,6 +231,7 @@ Notes:
 
 ## Log
 
+- 2026-12-11: Deployed Breakroom `818e7fb` (Greywire legal wording, frontend only) to production. Checked: both sites load the new bundle, the Greywire EULA and Privacy Policy chunks carry the new text and date, `/api/auth/me` answers 401.
 - 2026-12-11: 3.4 legal wording: lyrics shared with Prosaurus, in the web (Breakroom), Android and iPhone copies.
 - 2026-12-10: Deployed Breakroom `16dbcb4` and `4e4cf8c` (band pages per site, Greywire `/band/:bandUrl`) to production; rollback image `rollback-20261210`.
 - 2026-12-10: 3.2 Android: band page setup (`BandPageScreen.kt`, band page endpoints in `BandsApiService`). Tested on the emulator against the test backend (see Where we left off); test bands, recordings and the taken URL deleted afterwards.
