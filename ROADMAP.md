@@ -15,7 +15,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-10)
+## Where we left off (updated 2026-12-11)
+
+**2026-12-11:** 3.4 done (legal wording, see Phase 3 notes). Decided: `EMAILNANNY_CLIENT_ID`/`EMAILNANNY_CLIENT_SECRET` aren't needed for Greywire; ignore the docker compose warning. The Pixel_7_API_34 emulator is usable again: its 6 GB data partition was full of Play Store updates to Google apps; the updates were removed and the apps disabled (2.5 GB free), and `config.ini` now asks for 16 GB, which takes effect only after a wipe. The web part of 3.4 (Breakroom) still needs deploying.
 
 **2026-12-08: iPhone caught up, and added four features Android lacks.** GreywireiPhone (pulled 2026-12-08, up to `e1c0855`) now has everything Android had (2.2 upload and delete, 2.5 Bands, 2.6 Set lists, 2.7 live chat, 2.8 Find and Blocked, 2.9/2.10 Profile and Settings, Block and Report), plus four features Android didn't have yet. The plan to match them, agreed 2026-12-08:
 
@@ -43,7 +45,7 @@ The plan (decided 2026-12-08): **first add a `/band/:bandUrl` route to the Greyw
 
 **For iPhone (noticed 2026-12-08):** Lyric Lab collaborators can't be added or removed (the API calls exist in `APIClient`, but no view uses them); noted in GreywireiPhone's `TODO.md`. The iPhone music bio editor saves plain text (Android keeps the web's formatting).
 
-Stopped 2026-12-10: D (3.2 Band pages) done: the Breakroom web route (`16dbcb4`, `4e4cf8c`, deployed to production the same day) and the Android setup screen (`3d54bfa`, `60bd521`), all pushed. With that, A to D (the four features iPhone had first) are all on Android. Test backend container stopped, emulator closed, Docker Desktop quit; test data deleted. Nothing left to deploy. **Next session: pick what's next** from the options further down (3 Chat extras, 4 Sessions extras, or 6 iPhone catch-up on the Mac, which now includes the band page fixes noted above and the Lyric Lab notes). Open for Dallas: whether the EULA and Privacy Policy should mention that lyrics are shared with Prosaurus (3.4, below); and whether the production `.env` should set `EMAILNANNY_CLIENT_ID` and `EMAILNANNY_CLIENT_SECRET` (docker compose warned they're unset on the 2026-12-10 deploy). The Pixel 7 emulator is out of storage; use Pixel_9_API_35 (on 2026-12-10 it stopped at a crash-report dialog from an earlier crash until Dallas answered it). The earlier stop note: 2026-12-09, C (3.1 Lyric Lab) done in four commits and pushed.
+Stopped 2026-12-10: D (3.2 Band pages) done: the Breakroom web route (`16dbcb4`, `4e4cf8c`, deployed to production the same day) and the Android setup screen (`3d54bfa`, `60bd521`), all pushed. With that, A to D (the four features iPhone had first) are all on Android. Test backend container stopped, emulator closed, Docker Desktop quit; test data deleted. Nothing left to deploy. **Next session: pick what's next** from the options further down (3 Chat extras, 4 Sessions extras, or 6 iPhone catch-up on the Mac, which now includes the band page fixes noted above and the Lyric Lab notes). Open for Dallas: whether the EULA and Privacy Policy should mention that lyrics are shared with Prosaurus (3.4, below); and whether the production `.env` should set `EMAILNANNY_CLIENT_ID` and `EMAILNANNY_CLIENT_SECRET` (docker compose warned they're unset on the 2026-12-10 deploy). The Pixel 7 emulator was out of storage (fixed 2026-12-11, see above); Pixel_9_API_35 also works (on 2026-12-10 it stopped at a crash-report dialog from an earlier crash until Dallas answered it). The earlier stop note: 2026-12-09, C (3.1 Lyric Lab) done in four commits and pushed.
 
 ### Earlier (2026-12-02)
 
@@ -188,12 +190,12 @@ Decided 2026-11-17: Lyric Lab and band pages belong in Greywire. Neither is on t
 | 3.1 Lyric Lab: songs, lyrics, collaborators (shared with Prosaurus) | done | todo | done | wip |
 | 3.2 Band pages: public page per band, songs, members, instruments | done | done | done | wip |
 | 3.3 Practice suggestions (`/sessions/practice-suggestions`) | done | done | done | ? |
-| 3.4 EULA / Privacy Policy wording, if lyrics or band pages need mentioning | n/a | todo | todo | todo |
+| 3.4 EULA / Privacy Policy wording, if lyrics or band pages need mentioning | n/a | done | done | done |
 
 Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands, which are already separate per site, but this needs checking.
 
 - **3.1**: iPhone has it (2026-12-08) except adding and removing collaborators, hence `wip`. Android has all of it, adding and removing them too (done 2026-12-09).
-- **3.4** (checked 2026-12-09, open for Dallas): the EULA's shared-account section and the Privacy Policy's "With Prosaurus" both say profile, friends and direct messages are shared with Prosaurus, and leave out lyrics, which are shared too (Lyric Lab songs and lyrics). The Privacy Policy's "User Content" list doesn't name songs or lyrics either ("other content you create" covers them). Changing either means the web versions and both apps (`LegalDocuments.kt`) together.
+- **3.4** (done 2026-12-11; Dallas: "the EULA should be accurate"): the EULA's section 4 and the Privacy Policy's "With Prosaurus" now name Lyric Lab songs and lyrics as shared with Prosaurus, the Privacy Policy's "User Content" lists songs and lyrics, and the Greywire effective date is December 11, 2026 on the web and in both apps (iOS had still said October 22). Acceptance isn't versioned, so nobody is asked to accept again (section 14: continued use is acceptance). Not changed: Prosaurus's own EULA and Privacy Policy don't mention that the account is shared with Greywire. Before: the EULA's shared-account section and the Privacy Policy's "With Prosaurus" both say profile, friends and direct messages are shared with Prosaurus, and leave out lyrics, which are shared too (Lyric Lab songs and lyrics). The Privacy Policy's "User Content" list doesn't name songs or lyrics either ("other content you create" covers them). Changing either means the web versions and both apps (`LegalDocuments.kt`) together.
 - **3.2**: iPhone has it (2026-12-08), but "View public page" opens prosaurus.com. Decided 2026-12-08: add `/band/:bandUrl` to the Greywire web community first, then build it on Android and point both apps there.
 - **3.3**: the upload form's name suggestions (Android 2026-12-02, as on the web). iPhone not checked.
 
@@ -229,6 +231,7 @@ Notes:
 
 ## Log
 
+- 2026-12-11: 3.4 legal wording: lyrics shared with Prosaurus, in the web (Breakroom), Android and iPhone copies.
 - 2026-12-10: Deployed Breakroom `16dbcb4` and `4e4cf8c` (band pages per site, Greywire `/band/:bandUrl`) to production; rollback image `rollback-20261210`.
 - 2026-12-10: 3.2 Android: band page setup (`BandPageScreen.kt`, band page endpoints in `BandsApiService`). Tested on the emulator against the test backend (see Where we left off); test bands, recordings and the taken URL deleted afterwards.
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
