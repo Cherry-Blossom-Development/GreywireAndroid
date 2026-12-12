@@ -17,6 +17,13 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-11)
 
+**Now (2026-12-12): 4.2 Pedal transfer**, Android and web only (iPhone on the Mac later). Decided 2026-12-12 with Dallas:
+- **Both sides can start one.** The owner offers a pedal from My Pedals to a username, and the recipient accepts or declines. A buyer whose claim gets a 409 (already claimed) can request the pedal, and the owner approves or declines.
+- **Automatic** once both agree: the pedal moves (a `transferred` event in `greywire_pedal_events`, by the person who agreed), and other open transfers for it are cancelled.
+- **Admin queue:** a buyer's request with no answer after 14 days shows on the web's Greywire admin page, where an admin completes or declines it.
+- The requester doesn't learn who owns a serial (only "waiting for the owner"); an offer shows the recipient who it's from.
+- Steps: 1. backend (migration 098 `greywire_pedal_transfers`, routes in `greywire.js` and `admin-greywire.js`, an email to whoever must answer); 2. web (claim page: your pedals with Transfer, open transfers, Request on a 409; admin queue); 3. Android (My Pedals, the claim screen, Home); 4. EULA and claim wording ("contact us" becomes the in-app transfer); 5. deploy.
+
 **Stopped 2026-12-11:** 3.4 (legal wording) done in all three places and deployed; everything committed and pushed (GreywireAndroid `2be225d`, `cd106b8`; GreywireiPhone `7462ee3`; Breakroom `818e7fb`). Emulator closed, Docker Desktop quit, the test backend wasn't started. **Next session: pick what's next**: 3 Chat extras, 4 Sessions extras, or 6 iPhone catch-up on the Mac (band page fixes and Lyric Lab notes below; pull first, the legal text commit was made from Windows). Open for Dallas: Prosaurus's own EULA and Privacy Policy don't say the account is shared with Greywire; fix them too?
 
 **2026-12-11:** 3.4 done (legal wording, see Phase 3 notes). Decided: `EMAILNANNY_CLIENT_ID`/`EMAILNANNY_CLIENT_SECRET` aren't needed for Greywire; ignore the docker compose warning. The Pixel_7_API_34 emulator is usable again: its 6 GB data partition was full of Play Store updates to Google apps; the updates were removed and the apps disabled (2.5 GB free), and `config.ini` now asks for 16 GB, which takes effect only after a wipe. The web part (Breakroom `818e7fb`, frontend only) is deployed to production; the old `index.html` is `~/prosaurus-index.html.bak-20261211` on the server.
