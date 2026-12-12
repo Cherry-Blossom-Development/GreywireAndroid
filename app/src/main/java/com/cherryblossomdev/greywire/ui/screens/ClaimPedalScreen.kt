@@ -67,6 +67,8 @@ import kotlinx.coroutines.launch
 // the user a Greywire member. The web version is Breakroom's GreywireClaimPage.vue.
 // The serial can also be read from the QR code on the pedal, using Google's
 // code scanner (Play services), which needs no camera permission in the app.
+// A pedal someone else holds (409 ALREADY_CLAIMED) offers "Request a transfer"
+// (roadmap 4.2): the owner is asked to approve, and it then shows on My Pedals.
 
 data class ClaimPedalUiState(
     val serial: String = "",
@@ -77,6 +79,10 @@ data class ClaimPedalUiState(
     /** The pedal just claimed (or found to be already yours); shows the success view. */
     val claimed: GreywirePedal? = null,
     val alreadyYours: Boolean = false,
+    /** The claim was refused because someone else holds the pedal: offer a transfer request. */
+    val alreadyClaimed: Boolean = false,
+    /** The transfer request went out; shows the request-sent view with this message. */
+    val requestSent: String? = null,
     /** Guest accounts can never claim pedals (from /api/auth/me). */
     val isGuest: Boolean = false,
     /** The QR scanner couldn't start (e.g. Play services missing). */
@@ -112,7 +118,7 @@ class ClaimPedalViewModel(
     }
 
     fun updateSerial(value: String) {
-        _uiState.value = _uiState.value.copy(serial = value, errorMessage = null, scanError = null)
+        _uiState.value = _uiState.value.copy(serial = value, errorMessage = null, scanError = null, alreadyClaimed = false)
     }
 
     /** A QR code was read: fill in the serial and claim it straight away, as iOS does. */
@@ -132,7 +138,7 @@ class ClaimPedalViewModel(
         val heldBefore = state.membership?.pedals.orEmpty().any { it.serial == serial }
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isClaiming = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isClaiming = true, errorMessage = null, alreadyClaimed = false)
             when (val result = greywireRepository.claimPedal(state.serial)) {
                 is AuthResult.Success -> {
                     val membership = result.data.membership
@@ -145,6 +151,28 @@ class ClaimPedalViewModel(
                         alreadyYours = heldBefore
                     )
                 }
+                is AuthResult.Error -> _uiState.value = _uiState.value.copy(
+                    isClaiming = false,
+                    errorMessage = result.message,
+                    alreadyClaimed = result.code == "ALREADY_CLAIMED",
+                    sessionExpired = result.unauthorized
+                )
+            }
+        }
+    }
+
+    /** Asks the owner of the pedal just refused as already claimed to transfer it. */
+    fun requestTransfer() {
+        val state = _uiState.value
+        if (state.isClaiming || state.serial.isBlank()) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClaiming = true, errorMessage = null)
+            when (val result = greywireRepository.requestTransfer(state.serial)) {
+                is AuthResult.Success -> _uiState.value = _uiState.value.copy(
+                    isClaiming = false,
+                    alreadyClaimed = false,
+                    requestSent = result.data.message ?: "Request sent."
+                )
                 is AuthResult.Error -> _uiState.value = _uiState.value.copy(
                     isClaiming = false,
                     errorMessage = result.message,
@@ -200,10 +228,13 @@ fun ClaimPedalScreen(
         ) {
             Spacer(Modifier.height(32.dp))
             val claimed = uiState.claimed
+            val requestSent = uiState.requestSent
             if (uiState.isGuest) {
                 GuestBlockedView(onBack)
             } else if (claimed != null) {
                 ClaimedView(claimed, uiState.alreadyYours, onDone)
+            } else if (requestSent != null) {
+                RequestSentView(requestSent, onDone)
             } else {
                 ClaimForm(
                     uiState = uiState,
@@ -211,6 +242,10 @@ fun ClaimPedalScreen(
                     onClaim = {
                         focusManager.clearFocus()
                         viewModel.claim()
+                    },
+                    onRequestTransfer = {
+                        focusManager.clearFocus()
+                        viewModel.requestTransfer()
                     },
                     onScanQr = ::startScan
                 )
@@ -225,6 +260,7 @@ private fun ClaimForm(
     uiState: ClaimPedalUiState,
     onSerialChange: (String) -> Unit,
     onClaim: () -> Unit,
+    onRequestTransfer: () -> Unit,
     onScanQr: () -> Unit
 ) {
     val isMember = uiState.membership?.member == true
@@ -294,9 +330,11 @@ private fun ClaimForm(
 
     Spacer(Modifier.height(24.dp))
     GreywireButton(
-        onClick = onClaim,
+        onClick = if (uiState.alreadyClaimed) onRequestTransfer else onClaim,
         enabled = !uiState.isClaiming && uiState.serial.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().testTag("claim-button")
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(if (uiState.alreadyClaimed) "request-transfer-button" else "claim-button")
     ) {
         if (uiState.isClaiming) {
             CircularProgressIndicator(
@@ -305,7 +343,7 @@ private fun ClaimForm(
                 strokeWidth = 2.dp
             )
         } else {
-            Text("Claim my pedal")
+            Text(if (uiState.alreadyClaimed) "Request a transfer" else "Claim my pedal")
         }
     }
 
@@ -324,7 +362,7 @@ private fun ClaimForm(
 
     Spacer(Modifier.height(24.dp))
     Text(
-        text = "Bought a pedal second-hand and it's already claimed? Contact support and we'll move it to your account.",
+        text = "Bought a pedal second-hand and it's already claimed? Enter its serial: you can ask the owner to transfer it, and if they don't answer within 14 days, we'll review it.",
         style = MaterialTheme.typography.bodySmall,
         color = GreywireMuted
     )
@@ -380,6 +418,29 @@ private fun ClaimedView(pedal: GreywirePedal, alreadyYours: Boolean, onDone: () 
         Spacer(Modifier.height(12.dp))
         PedalRow(pedal)
     }
+    Spacer(Modifier.height(24.dp))
+    GreywireButton(onClick = onDone, modifier = Modifier.fillMaxWidth().testTag("claim-done-button")) {
+        Text("Done")
+    }
+}
+
+@Composable
+private fun RequestSentView(message: String, onDone: () -> Unit) {
+    Eyebrow("Transfer")
+    Text(
+        text = "Request sent",
+        style = MaterialTheme.typography.headlineMedium,
+        color = GreywireText,
+        modifier = Modifier.semantics { heading() }.testTag("transfer-requested")
+    )
+    Spacer(Modifier.height(12.dp))
+    Text(message, style = MaterialTheme.typography.bodyLarge, color = GreywireMuted)
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "You'll find it under My Pedals, where you can cancel it. If the owner doesn't answer within 14 days, Greywire Studio will review it.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = GreywireMuted
+    )
     Spacer(Modifier.height(24.dp))
     GreywireButton(onClick = onDone, modifier = Modifier.fillMaxWidth().testTag("claim-done-button")) {
         Text("Done")

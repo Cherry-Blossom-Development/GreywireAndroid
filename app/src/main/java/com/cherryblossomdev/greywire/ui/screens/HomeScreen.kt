@@ -1,5 +1,7 @@
 package com.cherryblossomdev.greywire.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import com.cherryblossomdev.greywire.ui.components.CountBadge
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -186,14 +188,24 @@ fun HomeScreen(
             SectionHeading("Your Greywire account")
             Spacer(Modifier.height(16.dp))
             MembershipCard(uiState, onClaimPedal)
-            // Members get the full list of their pedals
-            uiState.membership?.takeIf { it.member && !uiState.isGuest }?.let { membership ->
+            // My Pedals: the full list of pedals, and pedal transfers (which non-members
+            // can have too: an offer waiting for them, or a request they sent)
+            uiState.membership?.takeIf { !uiState.isGuest }?.let { membership ->
                 Spacer(Modifier.height(16.dp))
                 GreywireCard(
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpenMyPedals).testTag("my-pedals-card")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("My Pedals", style = MaterialTheme.typography.titleLarge, color = GreywireText, modifier = Modifier.weight(1f))
+                        if (membership.transfersWaiting > 0) {
+                            CountBadge(
+                                membership.transfersWaiting,
+                                modifier = Modifier
+                                    .testTag("transfers-waiting-badge")
+                                    .semantics { contentDescription = "${membership.transfersWaiting} transfers waiting" }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(membership.pedals.size.toString(), style = MaterialTheme.typography.bodyLarge, color = GreywireMuted)
                         Spacer(Modifier.width(8.dp))
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = GreywireMuted)

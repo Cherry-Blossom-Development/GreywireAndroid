@@ -18,11 +18,13 @@ sealed class AuthResult<out T> {
     /**
      * [unauthorized]: the token was rejected (401), so the user must sign in again.
      * [requiresSubscription]: a free-tier limit was reached (402); show the paywall.
+     * [code]: the backend's error `code`, when it sends one (see [authedCall]).
      */
     data class Error(
         val message: String,
         val unauthorized: Boolean = false,
-        val requiresSubscription: Boolean = false
+        val requiresSubscription: Boolean = false,
+        val code: String? = null
     ) : AuthResult<Nothing>()
 }
 

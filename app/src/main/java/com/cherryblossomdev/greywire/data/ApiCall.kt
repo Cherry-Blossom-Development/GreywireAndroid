@@ -24,10 +24,12 @@ internal suspend fun <T> authedCall(
         if (response.isSuccessful && body != null) {
             AuthResult.Success(body)
         } else {
+            val error = parseError(response.errorBody()?.string())
             AuthResult.Error(
-                parseErrorMessage(response.errorBody()?.string(), fallbackError),
+                error?.message ?: fallbackError,
                 unauthorized = response.code() == 401,
-                requiresSubscription = response.code() == 402
+                requiresSubscription = response.code() == 402,
+                code = error?.code
             )
         }
     } catch (e: CancellationException) {
@@ -38,8 +40,12 @@ internal suspend fun <T> authedCall(
 }
 
 /** The backend's `{ message }` from an error body, or [fallback]. */
-internal fun parseErrorMessage(errorBody: String?, fallback: String): String = try {
-    Gson().fromJson(errorBody, ErrorResponse::class.java)?.message ?: fallback
+internal fun parseErrorMessage(errorBody: String?, fallback: String): String =
+    parseError(errorBody)?.message ?: fallback
+
+/** The backend's `{ message, code }` error body, or null if there isn't one. */
+private fun parseError(errorBody: String?): ErrorResponse? = try {
+    Gson().fromJson(errorBody, ErrorResponse::class.java)
 } catch (e: Exception) {
-    fallback
+    null
 }

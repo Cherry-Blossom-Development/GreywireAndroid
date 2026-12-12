@@ -17,6 +17,8 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-11)
 
+**Stopped 2026-12-12, partway through 4.2 (pedal transfer):** steps 1 to 3 are written and pushed. 1. Backend (Breakroom `7f28412`): migration 098, `utilities/pedalTransfers.js`, `/api/greywire/transfers` (list, request by serial, accept/decline/cancel), `/api/greywire/pedals/:id/transfer` (offer), `/api/admin/greywire/transfers` (queue, complete/decline); the claim's 409 has `code: ALREADY_CLAIMED`, membership has `transfersWaiting`; an email goes to whoever must answer. Tested with curl against the test backend: offers, requests, accept, decline, cancel, the owner hidden from a requester, the error cases, the emails (written to `test-emails` in tests), the admin queue after 14 days (backdated), and an admin move cancelling an open transfer. 2. Web (Breakroom `f6d5b91`): the claim page is My Pedals (Transfer on each pedal, waiting for you / for others, Request a transfer after a refused claim), a My Pedals sidebar item with a count, and a Pedal Transfers panel on the admin page. Tested in headless Chrome against the test stack (offer, decline with the badge clearing, refused claim then request, the admin panel, cancel). 3. Android (this commit): My Pedals lists transfers with Accept/Approve (approving asks first), Decline and Cancel, and a Transfer dialog per pedal; the claim screen offers Request a transfer on ALREADY_CLAIMED; Home's My Pedals card shows for every full account, with a copper count of transfers waiting. **It builds, but hasn't been tried on the emulator yet: do that first next session** (testuser owns `00000000000000A1` in `breakroom_test`). Still to do: 4. the EULA's "contact us and we can move the serial" (section 3) and its wording in `LegalDocuments.kt` and the web; 5. deploy (migration 098 on production, then backend and frontend), after asking Dallas. The test DB keeps migration 098; the temporary `admin_access` permission for testadmin was removed.
+
 **Now (2026-12-12): 4.2 Pedal transfer**, Android and web only (iPhone on the Mac later). Decided 2026-12-12 with Dallas:
 - **Both sides can start one.** The owner offers a pedal from My Pedals to a username, and the recipient accepts or declines. A buyer whose claim gets a 409 (already claimed) can request the pedal, and the owner approves or declines.
 - **Automatic** once both agree: the pedal moves (a `transferred` event in `greywire_pedal_events`, by the person who agreed), and other open transfers for it are cancelled.
@@ -215,7 +217,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
 | 4.1 My Pedals: claimed pedals with serial, model, claim date | done | ? | done | done |
-| 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | todo | todo | todo | todo |
+| 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | wip | wip | wip | todo |
 | 4.3 Pedal catalog from the backend (replaces hard-coded Home cards) | todo | todo | todo | todo |
 | 4.4 Pedal illustrations (port the website's SVGs) | n/a | n/a | done | done |
 | 4.5 Pedal docs and support: manuals, power/wiring, warranty, contact | ? | ? | todo | todo |

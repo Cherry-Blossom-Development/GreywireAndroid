@@ -53,7 +53,9 @@ data class EulaAcceptResponse(
 )
 
 data class ErrorResponse(
-    val message: String
+    val message: String,
+    /** A machine-readable reason some endpoints add, e.g. ALREADY_CLAIMED on a claim. */
+    val code: String? = null
 )
 
 interface ApiService {
