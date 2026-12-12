@@ -34,4 +34,4 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Dev environment notes
 
-- The `Pixel_7_API_34` emulator is nearly full (about 240 MB free) and refuses installs. Use `Pixel_9_API_35`, or free space or wipe data on the Pixel 7.
+- The `Pixel_7_API_34` emulator's 6 GB data partition fills up with Play Store updates to Google apps. On 2026-12-11 the updates were removed and those apps disabled (2.5 GB free); its `config.ini` asks for 16 GB, which applies after a wipe. `Pixel_9_API_35` also works.
