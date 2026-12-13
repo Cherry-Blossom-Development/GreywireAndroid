@@ -17,7 +17,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-13)
 
-**2026-12-13: 4.2 steps 1 to 4 done; only the deploy is left.** Tried on the emulator against the test backend (testuser in the app, testadmin with curl): an unknown username in the Transfer dialog, an offer then Cancel, a request approved after confirming (the pedal moved, the empty state showed), a refused claim then Request a transfer (the owner isn't named), an offer received and accepted, a request declined, and Home's badge appearing and clearing. All passed; pedal A1 is back with testuser, and the test emails were deleted. Step 4: the EULA's section 3 now says to transfer the pedal from My Pedals, and that a buyer can ask the owner, with a review after 14 days (Breakroom `e73f24c`, GreywireAndroid `8002618`); the effective date stays December 11, 2026, as this only describes how a serial moves. **Next: 5. deploy, after asking Dallas**: migration 098 on production, then the backend (`7f28412`) and the frontend (`f6d5b91`, `e73f24c`). Earlier notes (2026-12-12): backend `7f28412` (migration 098, `utilities/pedalTransfers.js`, the transfer routes, the admin queue, emails to whoever must answer), web `f6d5b91` (My Pedals on the claim page, the sidebar count, the admin panel), Android `41734e1`.
+**2026-12-13: 4.2 done and deployed** (Android and web; iPhone on the Mac, see the note below). Tried on the emulator against the test backend (testuser in the app, testadmin with curl): an unknown username in the Transfer dialog, an offer then Cancel, a request approved after confirming (the pedal moved, the empty state showed), a refused claim then Request a transfer (the owner isn't named), an offer received and accepted, a request declined, and Home's badge appearing and clearing. All passed; pedal A1 is back with testuser, and the test emails were deleted. Step 4: the EULA's section 3 now says to transfer the pedal from My Pedals, and that a buyer can ask the owner, with a review after 14 days (Breakroom `e73f24c`, GreywireAndroid `8002618`); the effective date stays December 11, 2026, as this only describes how a serial moves. **Deployed 2026-12-13** (Dallas said yes): migration 098 on production `breakroom`, the backend image built from Breakroom `e73f24c`, and the frontend (bundle `index-DEHMMwqP.js` on both sites). Rollback points: image `dallascaley/breakroom-backend:rollback-20261213` and `~/prosaurus-index.html.bak-20261213` on the server. Checked: `/api/auth/me` and `/api/greywire/transfers` answer 401 without a token, both sites serve the new bundle, the live EULA has the new wording. **Next session: pick what's next** (3 Chat extras, 4 Sessions extras, or iPhone catch-up on the Mac). Earlier notes (2026-12-12): backend `7f28412` (migration 098, `utilities/pedalTransfers.js`, the transfer routes, the admin queue, emails to whoever must answer), web `f6d5b91` (My Pedals on the claim page, the sidebar count, the admin panel), Android `41734e1`.
 
 **Now (2026-12-12): 4.2 Pedal transfer**, Android and web only (iPhone on the Mac later). Decided 2026-12-12 with Dallas:
 - **Both sides can start one.** The owner offers a pedal from My Pedals to a username, and the recipient accepts or declines. A buyer whose claim gets a 409 (already claimed) can request the pedal, and the owner approves or declines.
@@ -219,7 +219,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
 | 4.1 My Pedals: claimed pedals with serial, model, claim date | done | ? | done | done |
-| 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | done (not deployed) | done (not deployed) | done | todo |
+| 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | done | done | done | todo |
 | 4.3 Pedal catalog from the backend (replaces hard-coded Home cards) | todo | todo | todo | todo |
 | 4.4 Pedal illustrations (port the website's SVGs) | n/a | n/a | done | done |
 | 4.5 Pedal docs and support: manuals, power/wiring, warranty, contact | ? | ? | todo | todo |
@@ -246,6 +246,7 @@ Notes:
 
 ## Log
 
+- 2026-12-13: Deployed 4.2 to production: migration 098, backend and frontend from Breakroom `e73f24c`; rollback image `rollback-20261213`.
 - 2026-12-13: 4.2 tried on the emulator (all transfer flows) and step 4, the EULA wording (Breakroom `e73f24c`, GreywireAndroid `8002618`).
 - 2026-12-12: 4.2 steps 1 to 3: backend (Breakroom `7f28412`), web (`f6d5b91`), Android (`41734e1`).
 - 2026-12-11: Deployed Breakroom `818e7fb` (Greywire legal wording, frontend only) to production. Checked: both sites load the new bundle, the Greywire EULA and Privacy Policy chunks carry the new text and date, `/api/auth/me` answers 401.
