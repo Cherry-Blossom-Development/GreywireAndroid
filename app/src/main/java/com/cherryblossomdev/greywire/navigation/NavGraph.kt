@@ -266,6 +266,7 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                     viewModel = viewModel,
                     repository = deps.chatRepository,
                     moderationRepository = deps.moderationRepository,
+                    friendsRepository = deps.friendsRepository,
                     onSessionExpired = ::performLogout
                 )
             }

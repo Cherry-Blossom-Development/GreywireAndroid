@@ -26,6 +26,8 @@ data class ChatRoom(
     /** "room" or "dm"; /rooms doesn't send it. */
     val type: String? = null,
     @SerializedName("owner_handle") val ownerHandle: String? = null,
+    /** Null for the community's default rooms (General and the others), which nobody owns. */
+    @SerializedName("owner_id") val ownerId: Int? = null,
     // Direct messages only
     @SerializedName("partner_id") val partnerId: Int? = null,
     @SerializedName("partner_handle") val partnerHandle: String? = null,
@@ -52,6 +54,26 @@ data class ChatMessage(
 }
 
 data class ChatRoomsResponse(val rooms: List<ChatRoom> = emptyList())
+
+/** One room, as create, edit, join and accepting an invite answer. */
+data class ChatRoomResponse(val room: ChatRoom? = null)
+
+/** A room someone invited the user to (owner-made rooms are invite only unless discoverable). */
+data class RoomInvite(
+    @SerializedName("room_id") val roomId: Int,
+    @SerializedName("room_name") val roomName: String? = null,
+    @SerializedName("room_description") val roomDescription: String? = null,
+    @SerializedName("invited_by_handle") val invitedByHandle: String? = null
+)
+
+data class RoomInvitesResponse(val invites: List<RoomInvite> = emptyList())
+
+/** Create or edit a room: a name up to 64 characters, unique on the site. */
+data class RoomRequest(val name: String, val description: String?)
+
+data class RoomInviteRequest(val userId: Int)
+
+data class PermissionResponse(@SerializedName("has_permission") val hasPermission: Boolean = false)
 
 data class ChatDmsResponse(val dms: List<ChatRoom> = emptyList())
 
@@ -145,6 +167,54 @@ interface ChatApiService {
         @Header("Authorization") token: String,
         @Path("roomId") roomId: Int,
         @Path("messageId") messageId: Int
+    ): Response<MessageResponse>
+
+    /** Rooms the user can add: discoverable rooms they're not in, and default rooms they left. */
+    @GET("api/chat/rooms/discoverable")
+    suspend fun getDiscoverable(@Header("Authorization") token: String): Response<ChatRoomsResponse>
+
+    @POST("api/chat/rooms/{roomId}/join")
+    suspend fun joinRoom(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<ChatRoomResponse>
+
+    /** Leaves a room; for a default room it records that the user opted out. */
+    @DELETE("api/chat/rooms/{roomId}/leave")
+    suspend fun leaveRoom(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<MessageResponse>
+
+    @GET("api/chat/invites")
+    suspend fun getInvites(@Header("Authorization") token: String): Response<RoomInvitesResponse>
+
+    @POST("api/chat/invites/{roomId}/accept")
+    suspend fun acceptInvite(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<ChatRoomResponse>
+
+    @POST("api/chat/invites/{roomId}/decline")
+    suspend fun declineInvite(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<MessageResponse>
+
+    /** Whether the user may create rooms (the web's Create Room button). */
+    @GET("api/auth/can/create_room")
+    suspend fun canCreateRoom(@Header("Authorization") token: String): Response<PermissionResponse>
+
+    /** Needs the create_room permission (403 otherwise); 409 if the name is taken on this site. */
+    @POST("api/chat/rooms")
+    suspend fun createRoom(@Header("Authorization") token: String, @Body body: RoomRequest): Response<ChatRoomResponse>
+
+    /** Owner only. */
+    @PUT("api/chat/rooms/{roomId}")
+    suspend fun updateRoom(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Body body: RoomRequest
+    ): Response<ChatRoomResponse>
+
+    /** Owner only; the room is switched off, not erased. */
+    @DELETE("api/chat/rooms/{roomId}")
+    suspend fun deleteRoom(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<MessageResponse>
+
+    /** Owner only; 409 if they're already a member or invited. */
+    @POST("api/chat/rooms/{roomId}/invite")
+    suspend fun inviteToRoom(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Body body: RoomInviteRequest
     ): Response<MessageResponse>
 
     @POST("api/chat/rooms/{roomId}/mark-read")

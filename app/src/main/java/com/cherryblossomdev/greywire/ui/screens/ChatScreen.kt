@@ -13,6 +13,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.AlertDialog
 import com.cherryblossomdev.greywire.data.ModerationRepository
+import com.cherryblossomdev.greywire.data.FriendsRepository
+import com.cherryblossomdev.greywire.network.FriendUser
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -87,6 +89,7 @@ import com.cherryblossomdev.greywire.data.AuthResult
 import com.cherryblossomdev.greywire.data.ChatRepository
 import com.cherryblossomdev.greywire.network.ChatMessage
 import com.cherryblossomdev.greywire.network.ChatRoom
+import com.cherryblossomdev.greywire.network.RoomInvite
 import com.cherryblossomdev.greywire.ui.components.CountBadge
 import com.cherryblossomdev.greywire.ui.components.EmptyStateCard
 import com.cherryblossomdev.greywire.ui.components.ErrorText
@@ -130,10 +133,111 @@ data class ChatUiState(
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
     val errorMessage: String? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /** Rooms the user has been invited to. */
+    val invites: List<RoomInvite> = emptyList(),
+    /** Whether the user may create rooms (the create_room permission, as on the web). */
+    val canCreateRoom: Boolean = false,
+    /** The "Add a room" list is open: discoverable rooms, and default rooms the user left. */
+    val showAddRoom: Boolean = false,
+    val discoverable: List<ChatRoom>? = null,
+    /** A room or invite being joined, accepted or declined (its buttons wait). */
+    val busyRoomId: Int? = null,
+    val roomsError: String? = null,
+    /** The create-a-room dialog is open. */
+    val creatingRoom: Boolean = false,
+    val roomFormBusy: Boolean = false,
+    val roomFormError: String? = null
 )
 
 class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
+
+    private var checkedCreatePermission = false
+
+    fun toggleAddRoom() {
+        val open = !_uiState.value.showAddRoom
+        _uiState.value = _uiState.value.copy(showAddRoom = open, roomsError = null)
+        if (open) loadDiscoverable()
+    }
+
+    private fun loadDiscoverable() {
+        viewModelScope.launch {
+            when (val result = repository.getDiscoverable()) {
+                is AuthResult.Success -> _uiState.value = _uiState.value.copy(discoverable = result.data)
+                is AuthResult.Error -> roomsFailed(result)
+            }
+        }
+    }
+
+    /** Runs a join, accept or decline for [roomId]; on success [onDone], then the lists reload. */
+    private fun <T> roomCall(roomId: Int, call: suspend () -> AuthResult<T>, onDone: (T) -> Unit = {}) {
+        if (_uiState.value.busyRoomId != null) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(busyRoomId = roomId, roomsError = null)
+            when (val result = call()) {
+                is AuthResult.Success -> {
+                    _uiState.value = _uiState.value.copy(busyRoomId = null)
+                    onDone(result.data)
+                    load(quiet = true)
+                }
+                is AuthResult.Error -> roomsFailed(result)
+            }
+        }
+    }
+
+    private fun roomsFailed(error: AuthResult.Error) {
+        _uiState.value = _uiState.value.copy(
+            busyRoomId = null,
+            roomsError = error.message,
+            sessionExpired = error.unauthorized
+        )
+    }
+
+    /** Adds a room from the "Add a room" list and opens it. */
+    fun join(room: ChatRoom) = roomCall(room.id, { repository.joinRoom(room.id) }) { joined ->
+        _uiState.value = _uiState.value.copy(
+            discoverable = _uiState.value.discoverable?.filterNot { it.id == room.id },
+            showAddRoom = false
+        )
+        open(joined)
+    }
+
+    fun acceptInvite(invite: RoomInvite) = roomCall(invite.roomId, { repository.acceptInvite(invite.roomId) }) { room ->
+        _uiState.value = _uiState.value.copy(invites = _uiState.value.invites.filterNot { it.roomId == invite.roomId })
+        open(room)
+    }
+
+    fun declineInvite(invite: RoomInvite) = roomCall(invite.roomId, { repository.declineInvite(invite.roomId) }) {
+        _uiState.value = _uiState.value.copy(invites = _uiState.value.invites.filterNot { it.roomId == invite.roomId })
+    }
+
+    fun startCreateRoom() {
+        _uiState.value = _uiState.value.copy(creatingRoom = true, roomFormBusy = false, roomFormError = null)
+    }
+
+    fun dismissCreateRoom() {
+        if (_uiState.value.roomFormBusy) return
+        _uiState.value = _uiState.value.copy(creatingRoom = false, roomFormError = null)
+    }
+
+    /** Creates a room (the creator is its owner and first member) and opens it. */
+    fun createRoom(name: String, description: String) {
+        if (_uiState.value.roomFormBusy) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(roomFormBusy = true, roomFormError = null)
+            when (val result = repository.createRoom(name, description)) {
+                is AuthResult.Success -> {
+                    _uiState.value = _uiState.value.copy(creatingRoom = false, roomFormBusy = false)
+                    open(result.data)
+                }
+                is AuthResult.Error -> _uiState.value = _uiState.value.copy(
+                    roomFormBusy = false,
+                    roomFormError = result.message,
+                    sessionExpired = result.unauthorized
+                )
+            }
+        }
+    }
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState
@@ -193,10 +297,22 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
             val rooms = async { repository.getRooms() }
             val dms = async { repository.getDms() }
             val unread = async { repository.getUnreadSummary() }
+            val invites = async { repository.getInvites() }
+            if (!checkedCreatePermission) {
+                checkedCreatePermission = true
+                launch {
+                    // Ask first, then copy: copying first would write back a stale state
+                    val canCreate = repository.canCreateRoom()
+                    _uiState.value = _uiState.value.copy(canCreateRoom = canCreate)
+                }
+            }
             val results = listOf(rooms.await(), dms.await())
             // Unread counts are extra: if they fail, the rooms still show
             val unreadByRoom = (unread.await() as? AuthResult.Success)?.data
                 ?.associate { it.id to it.unreadCount }
+            // Awaited before the state is read below: the permission check can
+            // finish meanwhile, and its update mustn't be overwritten
+            val invitesResult = invites.await()
 
             if (results.any { it is AuthResult.Error && it.unauthorized }) {
                 _uiState.value = _uiState.value.copy(isLoading = false, sessionExpired = true)
@@ -208,6 +324,8 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
                     ?.map { room -> unreadByRoom?.let { room.copy(unreadCount = it[room.id] ?: 0) } ?: room }
                     ?: state.rooms,
                 dms = (dms.await() as? AuthResult.Success)?.data?.dms ?: state.dms,
+                // Invites are extra too
+                invites = (invitesResult as? AuthResult.Success)?.data ?: state.invites,
                 isLoading = false,
                 hasLoaded = true,
                 errorMessage = results.filterIsInstance<AuthResult.Error>().firstOrNull()?.message
@@ -235,8 +353,24 @@ data class ChatRoomUiState(
     val actionBusy: Boolean = false,
     val actionError: String? = null,
     /** A short note after an action, such as a report sent. */
-    val notice: String? = null
+    val notice: String? = null,
+    /** The room as last loaded or saved (its name changes after an edit). */
+    val room: ChatRoom? = null,
+    /** A room dialog from the top bar's menu. */
+    val roomDialog: RoomDialog? = null,
+    val roomDialogBusy: Boolean = false,
+    val roomDialogError: String? = null,
+    /** The user left or deleted the room: the screen goes back to the list. */
+    val closed: Boolean = false,
+    /** Inviting: the user's friends, people found by a search, and who's been invited just now. */
+    val friends: List<FriendUser>? = null,
+    val inviteQuery: String = "",
+    val found: List<FriendUser> = emptyList(),
+    val invitedIds: Set<Int> = emptySet(),
+    val inviteMessage: String? = null
 )
+
+enum class RoomDialog { Edit, Delete, Leave, Invite }
 
 /** Something done to one message from its long-press menu. */
 sealed interface MessageAction {
@@ -249,10 +383,120 @@ sealed interface MessageAction {
 class ChatRoomViewModel(
     private val repository: ChatRepository,
     private val moderation: ModerationRepository,
+    private val friendsRepository: FriendsRepository,
     val room: ChatRoom
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ChatRoomUiState())
+    private val _uiState = MutableStateFlow(ChatRoomUiState(room = room))
+
+    /** Group rooms get the top bar's menu; direct messages don't. */
+    val isGroupRoom: Boolean get() = !room.isDirectMessage
+
+    /** The owner invites, edits and deletes; others (and the owner can't) leave. */
+    val isOwner: Boolean get() = repository.isOwner(room)
+
+    fun openRoomDialog(dialog: RoomDialog) {
+        _uiState.value = _uiState.value.copy(
+            roomDialog = dialog,
+            roomDialogBusy = false,
+            roomDialogError = null,
+            inviteQuery = "",
+            found = emptyList(),
+            inviteMessage = null
+        )
+        if (dialog == RoomDialog.Invite && _uiState.value.friends == null) loadFriends()
+    }
+
+    fun dismissRoomDialog() {
+        if (_uiState.value.roomDialogBusy) return
+        _uiState.value = _uiState.value.copy(roomDialog = null, roomDialogError = null)
+    }
+
+    private fun <T> roomDialogCall(call: suspend () -> AuthResult<T>, onDone: (T) -> Unit) {
+        if (_uiState.value.roomDialogBusy) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(roomDialogBusy = true, roomDialogError = null)
+            when (val result = call()) {
+                is AuthResult.Success -> {
+                    _uiState.value = _uiState.value.copy(roomDialogBusy = false)
+                    onDone(result.data)
+                }
+                is AuthResult.Error -> _uiState.value = _uiState.value.copy(
+                    roomDialogBusy = false,
+                    roomDialogError = result.message,
+                    sessionExpired = result.unauthorized
+                )
+            }
+        }
+    }
+
+    fun saveRoom(name: String, description: String) = roomDialogCall({ repository.updateRoom(room.id, name, description) }) { saved ->
+        // Keep what the list knew that the answer might not repeat
+        _uiState.value = _uiState.value.copy(room = (_uiState.value.room ?: room).copy(name = saved.name, description = saved.description), roomDialog = null)
+    }
+
+    fun confirmDeleteRoom() = roomDialogCall({ repository.deleteRoom(room.id) }) {
+        _uiState.value = _uiState.value.copy(roomDialog = null, closed = true)
+    }
+
+    fun confirmLeaveRoom() = roomDialogCall({ repository.leaveRoom(room.id) }) {
+        _uiState.value = _uiState.value.copy(roomDialog = null, closed = true)
+    }
+
+    /**
+     * The people to offer first: friends, then anyone with a friend request
+     * either way (Find leaves all of these out, so they'd be unreachable).
+     */
+    private fun loadFriends() {
+        viewModelScope.launch {
+            val friends = async { friendsRepository.getFriends() }
+            val requests = async { friendsRepository.getRequests() }
+            val sent = async { friendsRepository.getSent() }
+            val friendsResult = friends.await()
+            val people = buildList {
+                (friendsResult as? AuthResult.Success)?.data?.friends?.let(::addAll)
+                (requests.await() as? AuthResult.Success)?.data?.requests?.let(::addAll)
+                (sent.await() as? AuthResult.Success)?.data?.sent?.let(::addAll)
+            }.distinctBy { it.id }
+            val error = friendsResult as? AuthResult.Error
+            _uiState.value = _uiState.value.copy(
+                friends = people,
+                roomDialogError = error?.message,
+                sessionExpired = error?.unauthorized == true
+            )
+        }
+    }
+
+    private var findJob: Job? = null
+
+    /**
+     * Filters the friends list as the user types, and from 2 characters also
+     * searches everyone else on Greywire (the Friends tab's Find, which leaves
+     * friends out).
+     */
+    fun updateInviteQuery(query: String) {
+        _uiState.value = _uiState.value.copy(inviteQuery = query, inviteMessage = null, roomDialogError = null)
+        findJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.value = _uiState.value.copy(found = emptyList())
+            return
+        }
+        findJob = viewModelScope.launch {
+            delay(300)
+            val result = friendsRepository.find(trimmed)
+            if (result is AuthResult.Success && _uiState.value.inviteQuery.trim() == trimmed) {
+                _uiState.value = _uiState.value.copy(found = result.data.users)
+            }
+        }
+    }
+
+    fun invite(person: FriendUser) = roomDialogCall({ repository.inviteToRoom(room.id, person.id) }) {
+        _uiState.value = _uiState.value.copy(
+            invitedIds = _uiState.value.invitedIds + person.id,
+            inviteMessage = "Invited ${person.handle}."
+        )
+    }
     val uiState: StateFlow<ChatRoomUiState> = _uiState
 
     private var liveJob: Job? = null
@@ -523,6 +767,7 @@ fun ChatScreen(
     viewModel: ChatViewModel,
     repository: ChatRepository,
     moderationRepository: ModerationRepository,
+    friendsRepository: FriendsRepository,
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -548,7 +793,7 @@ fun ChatScreen(
     val openRoom = uiState.openRoom
     if (openRoom != null) {
         BackHandler(onBack = viewModel::close)
-        val roomViewModel = remember(openRoom.id) { ChatRoomViewModel(repository, moderationRepository, openRoom) }
+        val roomViewModel = remember(openRoom.id) { ChatRoomViewModel(repository, moderationRepository, friendsRepository, openRoom) }
         ChatRoomScreen(roomViewModel, onBack = viewModel::close, onSessionExpired = viewModel::onSessionExpired)
     } else {
         ChatListScreen(uiState, viewModel)
@@ -564,7 +809,7 @@ private fun ChatListScreen(uiState: ChatUiState, viewModel: ChatViewModel) {
         header = {
             GreywireSectionPicker(
                 options = listOf(
-                    SectionOption(ChatSection.Rooms, "Rooms", badge = uiState.rooms.sumOf { it.unreadCount ?: 0 }, testTag = "chat-section-rooms"),
+                    SectionOption(ChatSection.Rooms, "Rooms", badge = uiState.rooms.sumOf { it.unreadCount ?: 0 } + uiState.invites.size, testTag = "chat-section-rooms"),
                     SectionOption(ChatSection.Messages, "Messages", badge = uiState.dms.size, testTag = "chat-section-messages")
                 ),
                 selected = uiState.section,
@@ -590,24 +835,46 @@ private fun ChatListScreen(uiState: ChatUiState, viewModel: ChatViewModel) {
             ) {
                 uiState.errorMessage?.let { ErrorText(it, Modifier.testTag("chat-error")) }
                 when (uiState.section) {
-                    ChatSection.Rooms -> if (uiState.rooms.isEmpty()) {
-                        EmptyStateCard(
-                            "No chat rooms yet",
-                            "Join the Greywire community to participate in chat rooms with other musicians."
+                    ChatSection.Rooms -> {
+                        RoomInvitesSection(
+                            invites = uiState.invites,
+                            busyRoomId = uiState.busyRoomId,
+                            onAccept = viewModel::acceptInvite,
+                            onDecline = viewModel::declineInvite
                         )
-                    } else {
-                        Eyebrow(countLabel(uiState.rooms.size, "room"))
-                        Spacer(Modifier.height(2.dp))
-                        uiState.rooms.forEach { room ->
-                            ChatRow(
-                                room = room,
-                                subtitle = room.description,
-                                avatar = { InitialAvatar(room.displayName, icon = Icons.Outlined.Forum) },
-                                testTag = "chat-room-${room.id}",
-                                onClick = { viewModel.open(room) }
+                        if (uiState.rooms.isEmpty()) {
+                            EmptyStateCard(
+                                "No chat rooms yet",
+                                "Add a room below to chat with other musicians."
                             )
+                        } else {
+                            Eyebrow(countLabel(uiState.rooms.size, "room"))
+                            Spacer(Modifier.height(2.dp))
+                            uiState.rooms.forEach { room ->
+                                ChatRow(
+                                    room = room,
+                                    subtitle = room.description,
+                                    avatar = { InitialAvatar(room.displayName, icon = Icons.Outlined.Forum) },
+                                    testTag = "chat-room-${room.id}",
+                                    onClick = { viewModel.open(room) }
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        uiState.roomsError?.let {
+                            ErrorText(it, Modifier.testTag("rooms-action-error"))
                             Spacer(Modifier.height(8.dp))
                         }
+                        AddRoomSection(
+                            showList = uiState.showAddRoom,
+                            discoverable = uiState.discoverable,
+                            busyRoomId = uiState.busyRoomId,
+                            canCreate = uiState.canCreateRoom,
+                            onToggle = viewModel::toggleAddRoom,
+                            onJoin = viewModel::join,
+                            onCreate = viewModel::startCreateRoom
+                        )
                     }
                     ChatSection.Messages -> if (uiState.dms.isEmpty()) {
                         EmptyStateCard("No messages yet", "Start a conversation with a friend from the Friends tab.")
@@ -628,6 +895,19 @@ private fun ChatListScreen(uiState: ChatUiState, viewModel: ChatViewModel) {
                 }
             }
         }
+    }
+    if (uiState.creatingRoom) {
+        RoomFormDialog(
+            title = "Create a room",
+            saveLabel = "Create",
+            initialName = "",
+            initialDescription = "",
+            descriptionRequired = true,
+            busy = uiState.roomFormBusy,
+            error = uiState.roomFormError,
+            onSave = viewModel::createRoom,
+            onDismiss = viewModel::dismissCreateRoom
+        )
     }
 }
 
@@ -678,6 +958,10 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }
+    // Left or deleted: back to the list, which reloads
+    LaunchedEffect(uiState.closed) {
+        if (uiState.closed) onBack()
+    }
     // Follow the newest message (on load and after sending), not when earlier ones are prepended
     val newestId = uiState.messages.lastOrNull()?.id
     LaunchedEffect(newestId) {
@@ -685,7 +969,13 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding().testTag("chat-room-screen")) {
-        GreywireTopBar(title = viewModel.room.displayName, onBack = onBack)
+        GreywireTopBar(
+            title = (uiState.room ?: viewModel.room).displayName,
+            onBack = onBack,
+            actions = if (viewModel.isGroupRoom) {
+                { RoomMenuButton(isOwner = viewModel.isOwner, onSelect = viewModel::openRoomDialog) }
+            } else null
+        )
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (uiState.isLoading && uiState.messages.isEmpty()) {
@@ -766,6 +1056,43 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
                 onDismiss = viewModel::dismissAction,
                 title = "Report message",
                 text = "Our moderation team will review this message. It's hidden from everyone until then."
+            )
+            null -> Unit
+        }
+        val roomName = (uiState.room ?: viewModel.room).displayName
+        when (uiState.roomDialog) {
+            RoomDialog.Edit -> RoomFormDialog(
+                title = "Edit room",
+                saveLabel = "Save",
+                initialName = uiState.room?.name.orEmpty(),
+                initialDescription = uiState.room?.description.orEmpty(),
+                descriptionRequired = false,
+                busy = uiState.roomDialogBusy,
+                error = uiState.roomDialogError,
+                onSave = viewModel::saveRoom,
+                onDismiss = viewModel::dismissRoomDialog
+            )
+            RoomDialog.Delete -> ConfirmDialog(
+                title = "Delete $roomName?",
+                text = uiState.roomDialogError ?: "The room and its messages go away for everyone in it.",
+                confirmLabel = if (uiState.roomDialogBusy) "Deleting" else "Delete room",
+                dismissLabel = "Cancel",
+                onConfirm = viewModel::confirmDeleteRoom,
+                onDismiss = viewModel::dismissRoomDialog
+            )
+            RoomDialog.Leave -> ConfirmDialog(
+                title = "Leave $roomName?",
+                text = uiState.roomDialogError ?: "You can add it again from Add a room if it's open to everyone; otherwise you'll need a new invite.",
+                confirmLabel = if (uiState.roomDialogBusy) "Leaving" else "Leave",
+                dismissLabel = "Cancel",
+                onConfirm = viewModel::confirmLeaveRoom,
+                onDismiss = viewModel::dismissRoomDialog
+            )
+            RoomDialog.Invite -> RoomInviteDialog(
+                state = uiState,
+                onQueryChange = viewModel::updateInviteQuery,
+                onInvite = viewModel::invite,
+                onDismiss = viewModel::dismissRoomDialog
             )
             null -> Unit
         }

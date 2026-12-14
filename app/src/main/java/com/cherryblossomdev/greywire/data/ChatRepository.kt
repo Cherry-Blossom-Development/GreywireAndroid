@@ -12,6 +12,10 @@ import com.cherryblossomdev.greywire.network.SocketManager
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import com.cherryblossomdev.greywire.network.ChatRoom
+import com.cherryblossomdev.greywire.network.ChatRoomResponse
+import com.cherryblossomdev.greywire.network.RoomInvite
+import com.cherryblossomdev.greywire.network.RoomInviteRequest
+import com.cherryblossomdev.greywire.network.RoomRequest
 import com.cherryblossomdev.greywire.network.StartDmRequest
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +80,62 @@ class ChatRepository(
 
     suspend fun deleteMessage(roomId: Int, messageId: Int): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't delete the message") { api.deleteMessage(it, roomId, messageId) }
+
+    // Rooms: adding, inviting, managing
+
+    suspend fun getDiscoverable(): AuthResult<List<ChatRoom>> =
+        authedCall(tokenManager, "Couldn't load the rooms you can add") { api.getDiscoverable(it) }.map { it.rooms }
+
+    suspend fun joinRoom(roomId: Int): AuthResult<ChatRoom> =
+        authedCall(tokenManager, "Couldn't join the room") { api.joinRoom(it, roomId) }.room("Couldn't join the room")
+
+    suspend fun leaveRoom(roomId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't leave the room") { api.leaveRoom(it, roomId) }
+
+    suspend fun getInvites(): AuthResult<List<RoomInvite>> =
+        authedCall(tokenManager, "Couldn't load room invites") { api.getInvites(it) }.map { it.invites }
+
+    suspend fun acceptInvite(roomId: Int): AuthResult<ChatRoom> =
+        authedCall(tokenManager, "Couldn't accept the invite") { api.acceptInvite(it, roomId) }.room("Couldn't accept the invite")
+
+    suspend fun declineInvite(roomId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't decline the invite") { api.declineInvite(it, roomId) }
+
+    /** False when the check fails: the button just doesn't show. */
+    suspend fun canCreateRoom(): Boolean =
+        (authedCall(tokenManager, "") { api.canCreateRoom(it) } as? AuthResult.Success)?.data?.hasPermission == true
+
+    suspend fun createRoom(name: String, description: String?): AuthResult<ChatRoom> =
+        authedCall(tokenManager, "Couldn't create the room") {
+            api.createRoom(it, RoomRequest(name.trim(), description?.trim()?.ifEmpty { null }))
+        }.room("Couldn't create the room")
+
+    suspend fun updateRoom(roomId: Int, name: String, description: String?): AuthResult<ChatRoom> =
+        authedCall(tokenManager, "Couldn't save the room") {
+            api.updateRoom(it, roomId, RoomRequest(name.trim(), description?.trim()?.ifEmpty { null }))
+        }.room("Couldn't save the room")
+
+    suspend fun deleteRoom(roomId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't delete the room") { api.deleteRoom(it, roomId) }
+
+    suspend fun inviteToRoom(roomId: Int, userId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't send the invite") { api.inviteToRoom(it, roomId, RoomInviteRequest(userId)) }
+
+    private fun <T, R> AuthResult<T>.map(transform: (T) -> R): AuthResult<R> = when (this) {
+        is AuthResult.Success -> AuthResult.Success(transform(data))
+        is AuthResult.Error -> this
+    }
+
+    private fun AuthResult<ChatRoomResponse>.room(fallback: String): AuthResult<ChatRoom> = when (this) {
+        is AuthResult.Success -> data.room?.let { AuthResult.Success(it) } ?: AuthResult.Error(fallback)
+        is AuthResult.Error -> this
+    }
+
+    /** True when the signed-in user made [room] (and so can invite, edit and delete). */
+    fun isOwner(room: ChatRoom): Boolean {
+        val me = tokenManager.getUsername() ?: return false
+        return room.ownerHandle.equals(me, ignoreCase = true)
+    }
 
     /** True for the signed-in user's own messages (the handle is saved on sign in and checked on launch). */
     fun isMine(message: ChatMessage): Boolean {
