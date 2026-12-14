@@ -34,8 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -50,7 +48,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.cherryblossomdev.greywire.ui.components.ChatImage
+import com.cherryblossomdev.greywire.ui.components.ChatVideoTile
+import com.cherryblossomdev.greywire.ui.components.ImageViewerDialog
+import com.cherryblossomdev.greywire.ui.components.VideoPlayerDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,6 +220,8 @@ class ChatRoomViewModel(
 
     private var liveJob: Job? = null
 
+    fun mediaHttpClient() = repository.mediaHttpClient()
+
     // Typing: whether we've told the room we're typing, the job that says
     // we've stopped after a pause, and one expiry per person typing (in case
     // their "stopped" never arrives).
@@ -337,7 +343,9 @@ class ChatRoomViewModel(
             when (val result = repository.getMessages(room.id)) {
                 is AuthResult.Success -> {
                     _uiState.value = _uiState.value.copy(
-                        messages = result.data.messages,
+                        // In id order, as live messages are added: the backend sorts by
+                        // created_at, which ties for messages sent in the same second
+                        messages = result.data.messages.sortedBy { it.id },
                         hasMore = result.data.hasMore,
                         isLoading = false
                     )
@@ -356,7 +364,7 @@ class ChatRoomViewModel(
             _uiState.value = _uiState.value.copy(isLoadingMore = true, errorMessage = null)
             when (val result = repository.getMessages(room.id, before = oldest)) {
                 is AuthResult.Success -> _uiState.value = _uiState.value.copy(
-                    messages = result.data.messages + _uiState.value.messages,
+                    messages = (result.data.messages + _uiState.value.messages).distinctBy { it.id }.sortedBy { it.id },
                     hasMore = result.data.hasMore,
                     isLoadingMore = false
                 )
@@ -538,6 +546,7 @@ private fun ChatRow(
 private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onSessionExpired: () -> Unit) {
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
+    var viewing by remember { mutableStateOf<MediaView?>(null) }
 
     LaunchedEffect(Unit) { viewModel.load() }
     DisposableEffect(viewModel) {
@@ -584,9 +593,16 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
                             Text("No messages yet. Say hello!", style = MaterialTheme.typography.bodyMedium, color = GreywireMuted)
                         }
                     }
-                    items(uiState.messages, key = { it.id }) { message -> MessageRow(message) }
+                    items(uiState.messages, key = { it.id }) { message ->
+                        MessageRow(message, onOpenMedia = { viewing = it })
+                    }
                 }
             }
+        }
+        when (val media = viewing) {
+            is MediaView.Image -> ImageViewerDialog(media.path, onDismiss = { viewing = null })
+            is MediaView.Video -> VideoPlayerDialog(media.path, viewModel.mediaHttpClient(), onDismiss = { viewing = null })
+            null -> Unit
         }
 
         uiState.errorMessage?.let {
@@ -628,8 +644,15 @@ private const val TYPING_PAUSE_MS = 3_000L
 /** Someone else's typing is forgotten after this long without news. */
 private const val TYPING_EXPIRY_MS = 6_000L
 
+/** An image or video shown full screen from a message. */
+private sealed interface MediaView {
+    val path: String
+    data class Image(override val path: String) : MediaView
+    data class Video(override val path: String) : MediaView
+}
+
 @Composable
-private fun MessageRow(message: ChatMessage) {
+private fun MessageRow(message: ChatMessage, onOpenMedia: (MediaView) -> Unit) {
     val handle = message.handle ?: "Unknown"
     Row(modifier = Modifier.fillMaxWidth().padding(end = 40.dp)) {
         InitialAvatar(handle, size = 32.dp)
@@ -646,25 +669,18 @@ private fun MessageRow(message: ChatMessage) {
             if (!message.message.isNullOrBlank()) {
                 Text(message.message, style = MaterialTheme.typography.bodyMedium, color = GreywireText)
             }
-            if (message.hasMedia) {
-                // Images and videos aren't shown in the app yet, as on iOS
-                val isImage = message.imagePath != null
-                Row(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .background(GreywireSurface2, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (isImage) Icons.Outlined.Image else Icons.Outlined.Videocam,
-                        contentDescription = null,
-                        tint = GreywireMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isImage) "Image" else "Video", style = MaterialTheme.typography.bodySmall, color = GreywireMuted)
-                }
+            message.imagePath?.let { path ->
+                ChatImage(
+                    path = path,
+                    onOpen = { onOpenMedia(MediaView.Image(path)) },
+                    modifier = Modifier.padding(top = 4.dp).testTag("message-image-${message.id}")
+                )
+            }
+            message.videoPath?.let { path ->
+                ChatVideoTile(
+                    onOpen = { onOpenMedia(MediaView.Video(path)) },
+                    modifier = Modifier.padding(top = 4.dp).testTag("message-video-${message.id}")
+                )
             }
         }
     }

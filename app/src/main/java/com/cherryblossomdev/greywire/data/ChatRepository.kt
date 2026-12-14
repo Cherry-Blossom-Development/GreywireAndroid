@@ -7,7 +7,9 @@ import com.cherryblossomdev.greywire.network.ChatMessagesResponse
 import com.cherryblossomdev.greywire.network.ChatRoomsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
 import com.cherryblossomdev.greywire.network.SendMessageRequest
+import com.cherryblossomdev.greywire.network.RetrofitClient
 import com.cherryblossomdev.greywire.network.SocketManager
+import okhttp3.OkHttpClient
 import com.cherryblossomdev.greywire.network.ChatRoom
 import com.cherryblossomdev.greywire.network.StartDmRequest
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -59,6 +61,9 @@ class ChatRepository(
                 ?: AuthResult.Error("Couldn't send the message")
             is AuthResult.Error -> result
         }
+
+    /** For playing chat videos (ExoPlayer through OkHttp, which follows the redirect to S3). */
+    fun mediaHttpClient(): OkHttpClient = RetrofitClient.mediaHttpClient(tokenManager.getBearerToken())
 
     private val _roomRead = MutableSharedFlow<Int>(extraBufferCapacity = 16)
 

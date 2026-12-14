@@ -121,6 +121,8 @@ dependencies {
     // Session playback: ExoPlayer, streaming through OkHttp to send the token (as ../Android does)
     implementation("androidx.media3:media3-exoplayer:1.2.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.2.1")
+    // Chat videos: the player view with its controls
+    implementation("androidx.media3:media3-ui:1.2.1")
 
     // QR scanning for pedal serials: Google's code scanner UI (Play services),
     // no camera permission needed in the app
