@@ -6,7 +6,23 @@ import com.cherryblossomdev.greywire.network.SocketState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalContext
+import com.cherryblossomdev.greywire.data.ChatMediaException
+import com.cherryblossomdev.greywire.data.prepareChatMedia
+import com.cherryblossomdev.greywire.ui.components.popupTestTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,7 +223,9 @@ data class ChatRoomUiState(
     val errorMessage: String? = null,
     val sessionExpired: Boolean = false,
     /** Handles of others typing in the room right now. */
-    val typing: List<String> = emptyList()
+    val typing: List<String> = emptyList(),
+    /** A photo or video being sent: "Sending photo…" or "Sending video…". */
+    val uploading: String? = null
 )
 
 class ChatRoomViewModel(
@@ -390,11 +408,39 @@ class ChatRoomViewModel(
         }
     }
 
+    /**
+     * Sends a picked photo or video. Photos are shrunk first (off the main
+     * thread); a video is streamed from the file as it uploads.
+     */
+    fun sendMedia(resolver: ContentResolver, uri: Uri, isVideo: Boolean) {
+        if (_uiState.value.uploading != null) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                uploading = if (isVideo) "Sending video…" else "Sending photo…",
+                errorMessage = null
+            )
+            val media = try {
+                withContext(Dispatchers.IO) { prepareChatMedia(resolver, uri, isVideo) }
+            } catch (e: ChatMediaException) {
+                _uiState.value = _uiState.value.copy(uploading = null, errorMessage = e.message)
+                return@launch
+            }
+            when (val result = repository.sendMedia(room.id, media)) {
+                is AuthResult.Success -> {
+                    _uiState.value = _uiState.value.copy(uploading = null)
+                    addMessages(listOf(result.data))
+                }
+                is AuthResult.Error -> fail(result)
+            }
+        }
+    }
+
     private fun fail(error: AuthResult.Error) {
         _uiState.value = _uiState.value.copy(
             isLoading = false,
             isLoadingMore = false,
             isSending = false,
+            uploading = null,
             sessionExpired = error.unauthorized,
             errorMessage = error.message
         )
@@ -621,11 +667,35 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
                     .testTag("typing-indicator")
             )
         }
+        uiState.uploading?.let {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .readableWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("media-uploading")
+            ) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = GreywireCopper, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = GreywireMuted)
+            }
+        }
+        val resolver = LocalContext.current.contentResolver
+        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            uri?.let { viewModel.sendMedia(resolver, it, isVideo = false) }
+        }
+        val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            uri?.let { viewModel.sendMedia(resolver, it, isVideo = true) }
+        }
         MessageInputBar(
             text = uiState.draft,
             isSending = uiState.isSending,
+            canAttach = uiState.uploading == null,
             onTextChange = viewModel::updateDraft,
-            onSend = viewModel::send
+            onSend = viewModel::send,
+            onAttachPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onAttachVideo = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
         )
     }
 }
@@ -690,16 +760,58 @@ private fun MessageRow(message: ChatMessage, onOpenMedia: (MediaView) -> Unit) {
 private fun MessageInputBar(
     text: String,
     isSending: Boolean,
+    canAttach: Boolean,
     onTextChange: (String) -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    onAttachPhoto: () -> Unit,
+    onAttachVideo: () -> Unit
 ) {
     val canSend = text.isNotBlank() && !isSending
+    var attachMenuOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.background(GreywireSurface)) {
         HorizontalDivider(color = GreywireLine, thickness = 1.dp)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box {
+                IconButton(
+                    onClick = { attachMenuOpen = true },
+                    enabled = canAttach,
+                    modifier = Modifier.testTag("attach-button")
+                ) {
+                    Icon(
+                        Icons.Outlined.AddPhotoAlternate,
+                        contentDescription = "Send a photo or video",
+                        tint = if (canAttach) GreywireCopper else GreywireMuted
+                    )
+                }
+                DropdownMenu(
+                    expanded = attachMenuOpen,
+                    onDismissRequest = { attachMenuOpen = false },
+                    containerColor = GreywireSurface,
+                    modifier = Modifier.popupTestTags()
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Photo", color = GreywireText) },
+                        leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null, tint = GreywireMuted) },
+                        onClick = {
+                            attachMenuOpen = false
+                            onAttachPhoto()
+                        },
+                        modifier = Modifier.testTag("attach-photo-item")
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Video", color = GreywireText) },
+                        leadingIcon = { Icon(Icons.Outlined.Videocam, contentDescription = null, tint = GreywireMuted) },
+                        onClick = {
+                            attachMenuOpen = false
+                            onAttachVideo()
+                        },
+                        modifier = Modifier.testTag("attach-video-item")
+                    )
+                }
+            }
             OutlinedTextField(
                 value = text,
                 onValueChange = onTextChange,

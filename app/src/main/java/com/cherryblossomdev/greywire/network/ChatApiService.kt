@@ -1,11 +1,14 @@
 package com.cherryblossomdev.greywire.network
 
 import com.google.gson.annotations.SerializedName
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -102,6 +105,27 @@ interface ChatApiService {
         @Header("Authorization") token: String,
         @Path("roomId") roomId: Int,
         @Body request: SendMessageRequest
+    ): Response<SendMessageResponse>
+
+    /**
+     * Sends an image (part `image`: JPEG, PNG, GIF or WebP, up to 10 MB) as a
+     * message. Answers like [sendMessage]; the room also gets it over the socket.
+     */
+    @Multipart
+    @POST("api/chat/rooms/{roomId}/image")
+    suspend fun sendImage(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Part image: MultipartBody.Part
+    ): Response<SendMessageResponse>
+
+    /** Sends a video (part `video`: MP4, WebM, MOV, AVI or MKV, up to 100 MB) as a message. */
+    @Multipart
+    @POST("api/chat/rooms/{roomId}/video")
+    suspend fun sendVideo(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Part video: MultipartBody.Part
     ): Response<SendMessageResponse>
 
     @POST("api/chat/rooms/{roomId}/mark-read")

@@ -9,6 +9,7 @@ import com.cherryblossomdev.greywire.network.MessageResponse
 import com.cherryblossomdev.greywire.network.SendMessageRequest
 import com.cherryblossomdev.greywire.network.RetrofitClient
 import com.cherryblossomdev.greywire.network.SocketManager
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import com.cherryblossomdev.greywire.network.ChatRoom
 import com.cherryblossomdev.greywire.network.StartDmRequest
@@ -22,6 +23,8 @@ import com.cherryblossomdev.greywire.network.UnreadRoom
 // deleted messages arrive live over Socket.IO ([socket]).
 class ChatRepository(
     private val api: ChatApiService,
+    /** [api] with long timeouts and no body logging, for photos and videos. */
+    private val uploadApi: ChatApiService,
     private val tokenManager: TokenManager,
     val socket: SocketManager
 ) {
@@ -61,6 +64,19 @@ class ChatRepository(
                 ?: AuthResult.Error("Couldn't send the message")
             is AuthResult.Error -> result
         }
+
+    /** Sends a photo or video ([media], from [prepareChatMedia]) as a message. */
+    suspend fun sendMedia(roomId: Int, media: ChatMediaUpload): AuthResult<ChatMessage> {
+        val fallback = if (media.isVideo) "Couldn't send the video" else "Couldn't send the photo"
+        val part = MultipartBody.Part.createFormData(if (media.isVideo) "video" else "image", media.fileName, media.body)
+        val result = authedCall(tokenManager, fallback) {
+            if (media.isVideo) uploadApi.sendVideo(it, roomId, part) else uploadApi.sendImage(it, roomId, part)
+        }
+        return when (result) {
+            is AuthResult.Success -> result.data.message?.let { AuthResult.Success(it) } ?: AuthResult.Error(fallback)
+            is AuthResult.Error -> result
+        }
+    }
 
     /** For playing chat videos (ExoPlayer through OkHttp, which follows the redirect to S3). */
     fun mediaHttpClient(): OkHttpClient = RetrofitClient.mediaHttpClient(tokenManager.getBearerToken())

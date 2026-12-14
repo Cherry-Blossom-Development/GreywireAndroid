@@ -136,6 +136,9 @@ object RetrofitClient {
     /** [SessionsApiService] with long timeouts; use it for [SessionsApiService.upload]. */
     val sessionsUploadApiService: SessionsApiService = uploadRetrofit.create(SessionsApiService::class.java)
 
+    /** [ChatApiService] for sending photos and videos (up to 100 MB): long timeouts, no body logging. */
+    val chatUploadApiService: ChatApiService = uploadRetrofit.create(ChatApiService::class.java)
+
     /** [ProfileApiService] without body logging; use it for [ProfileApiService.uploadPhoto]. */
     val profileUploadApiService: ProfileApiService = uploadRetrofit.create(ProfileApiService::class.java)
 
