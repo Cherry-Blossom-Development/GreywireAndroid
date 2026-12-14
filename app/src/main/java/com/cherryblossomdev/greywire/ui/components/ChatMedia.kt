@@ -1,9 +1,9 @@
 package com.cherryblossomdev.greywire.ui.components
 
 import android.view.ViewGroup
-import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
@@ -68,10 +68,12 @@ private val MediaShape = RoundedCornerShape(8.dp)
 
 /**
  * A message's image, at most 260x300dp with its shape kept. Tapping it calls
- * [onOpen] (the full-screen viewer).
+ * [onOpen] (the full-screen viewer); a long press calls [onLongClick] (the
+ * message's menu), which the tap handler would otherwise keep from the message.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatImage(path: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatImage(path: String, onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     var state by remember(path) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     val loaded = state is AsyncImagePainter.State.Success
     Box(
@@ -80,7 +82,7 @@ fun ChatImage(path: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .background(GreywireSurface2)
             // Room for the image while it loads, so the list doesn't jump as much
             .then(if (loaded) Modifier else Modifier.size(200.dp, 150.dp))
-            .clickable(enabled = loaded, onClick = onOpen)
+            .combinedClickable(onLongClick = onLongClick, onLongClickLabel = "Message options") { if (loaded) onOpen() }
             .semantics { contentDescription = "Image" },
         contentAlignment = Alignment.Center
     ) {
@@ -97,15 +99,16 @@ fun ChatImage(path: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** A message's video: a tile with a play button. Tapping it calls [onOpen] (the player). */
+/** A message's video: a tile with a play button. Tapping it calls [onOpen] (the player), a long press [onLongClick]. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatVideoTile(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatVideoTile(onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(220.dp, 124.dp)
             .clip(MediaShape)
             .background(GreywireSurface2)
-            .clickable(onClick = onOpen)
+            .combinedClickable(onLongClick = onLongClick, onLongClickLabel = "Message options", onClick = onOpen)
             .semantics { contentDescription = "Play video" },
         contentAlignment = Alignment.Center
     ) {
@@ -186,7 +189,7 @@ fun ImageViewerDialog(path: String, onDismiss: () -> Unit) {
  * and ExoPlayer's own HTTP source won't follow a redirect from http to https
  * (the local backend).
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerDialog(path: String, httpClient: OkHttpClient, onDismiss: () -> Unit) {
     val context = LocalContext.current

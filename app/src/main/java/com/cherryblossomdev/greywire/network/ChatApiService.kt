@@ -4,10 +4,12 @@ import com.google.gson.annotations.SerializedName
 import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -127,6 +129,23 @@ interface ChatApiService {
         @Path("roomId") roomId: Int,
         @Part video: MultipartBody.Part
     ): Response<SendMessageResponse>
+
+    /** Changes the text of one of your own messages (up to 1000 characters); the room gets `message_edited`. */
+    @PUT("api/chat/rooms/{roomId}/messages/{messageId}")
+    suspend fun editMessage(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Path("messageId") messageId: Int,
+        @Body request: SendMessageRequest
+    ): Response<SendMessageResponse>
+
+    /** Deletes (hides) one of your own messages; the room gets `message_deleted`. */
+    @DELETE("api/chat/rooms/{roomId}/messages/{messageId}")
+    suspend fun deleteMessage(
+        @Header("Authorization") token: String,
+        @Path("roomId") roomId: Int,
+        @Path("messageId") messageId: Int
+    ): Response<MessageResponse>
 
     @POST("api/chat/rooms/{roomId}/mark-read")
     suspend fun markRead(@Header("Authorization") token: String, @Path("roomId") roomId: Int): Response<MessageResponse>

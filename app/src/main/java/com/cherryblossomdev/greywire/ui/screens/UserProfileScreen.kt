@@ -288,9 +288,16 @@ private fun ModerationActions(
     }
 }
 
-/** The web's FlagDialog: an optional reason, then Submit report. */
+/** The web's FlagDialog: an optional reason, then Submit report. Also used for chat messages. */
 @Composable
-private fun FlagDialog(busy: Boolean, error: String?, onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun FlagDialog(
+    busy: Boolean,
+    error: String?,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Report profile",
+    text: String = "Our moderation team will review this profile."
+) {
     var reason by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -298,10 +305,10 @@ private fun FlagDialog(busy: Boolean, error: String?, onSubmit: (String) -> Unit
         containerColor = GreywireSurface,
         titleContentColor = GreywireText,
         textContentColor = GreywireMuted,
-        title = { Text("Report profile") },
+        title = { Text(title) },
         text = {
             Column {
-                Text("Our moderation team will review this profile.")
+                Text(text)
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = reason,

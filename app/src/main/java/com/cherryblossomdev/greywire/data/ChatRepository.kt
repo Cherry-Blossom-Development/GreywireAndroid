@@ -65,6 +65,24 @@ class ChatRepository(
             is AuthResult.Error -> result
         }
 
+    suspend fun editMessage(roomId: Int, messageId: Int, text: String): AuthResult<ChatMessage> =
+        when (val result = authedCall(tokenManager, "Couldn't edit the message") {
+            api.editMessage(it, roomId, messageId, SendMessageRequest(text))
+        }) {
+            is AuthResult.Success -> result.data.message?.let { AuthResult.Success(it) }
+                ?: AuthResult.Error("Couldn't edit the message")
+            is AuthResult.Error -> result
+        }
+
+    suspend fun deleteMessage(roomId: Int, messageId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't delete the message") { api.deleteMessage(it, roomId, messageId) }
+
+    /** True for the signed-in user's own messages (the handle is saved on sign in and checked on launch). */
+    fun isMine(message: ChatMessage): Boolean {
+        val me = tokenManager.getUsername() ?: return false
+        return message.handle.equals(me, ignoreCase = true)
+    }
+
     /** Sends a photo or video ([media], from [prepareChatMedia]) as a message. */
     suspend fun sendMedia(roomId: Int, media: ChatMediaUpload): AuthResult<ChatMessage> {
         val fallback = if (media.isVideo) "Couldn't send the video" else "Couldn't send the photo"

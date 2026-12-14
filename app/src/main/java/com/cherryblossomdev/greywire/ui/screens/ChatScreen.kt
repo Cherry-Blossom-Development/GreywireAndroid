@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.filter
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.AlertDialog
+import com.cherryblossomdev.greywire.data.ModerationRepository
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -225,11 +229,26 @@ data class ChatRoomUiState(
     /** Handles of others typing in the room right now. */
     val typing: List<String> = emptyList(),
     /** A photo or video being sent: "Sending photo…" or "Sending video…". */
-    val uploading: String? = null
+    val uploading: String? = null,
+    /** The message being edited, deleted or reported (its dialog is open). */
+    val action: MessageAction? = null,
+    val actionBusy: Boolean = false,
+    val actionError: String? = null,
+    /** A short note after an action, such as a report sent. */
+    val notice: String? = null
 )
+
+/** Something done to one message from its long-press menu. */
+sealed interface MessageAction {
+    val message: ChatMessage
+    data class Edit(override val message: ChatMessage) : MessageAction
+    data class Delete(override val message: ChatMessage) : MessageAction
+    data class Report(override val message: ChatMessage) : MessageAction
+}
 
 class ChatRoomViewModel(
     private val repository: ChatRepository,
+    private val moderation: ModerationRepository,
     val room: ChatRoom
 ) : ViewModel() {
 
@@ -239,6 +258,58 @@ class ChatRoomViewModel(
     private var liveJob: Job? = null
 
     fun mediaHttpClient() = repository.mediaHttpClient()
+
+    fun isMine(message: ChatMessage) = repository.isMine(message)
+
+    fun startAction(action: MessageAction) {
+        _uiState.value = _uiState.value.copy(action = action, actionBusy = false, actionError = null, notice = null)
+    }
+
+    fun dismissAction() {
+        if (_uiState.value.actionBusy) return
+        _uiState.value = _uiState.value.copy(action = null, actionError = null)
+    }
+
+    /** Runs the open action's call, then closes its dialog and applies [onDone], or shows the error in the dialog. */
+    private fun <T> runAction(call: suspend (ChatMessage) -> AuthResult<T>, onDone: (ChatRoomUiState, ChatMessage, T) -> ChatRoomUiState) {
+        val action = _uiState.value.action ?: return
+        if (_uiState.value.actionBusy) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(actionBusy = true, actionError = null)
+            when (val result = call(action.message)) {
+                is AuthResult.Success -> _uiState.value = onDone(
+                    _uiState.value.copy(action = null, actionBusy = false),
+                    action.message,
+                    result.data
+                )
+                is AuthResult.Error -> _uiState.value = _uiState.value.copy(
+                    actionBusy = false,
+                    actionError = result.message,
+                    sessionExpired = result.unauthorized
+                )
+            }
+        }
+    }
+
+    fun saveEdit(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        runAction({ repository.editMessage(room.id, it.id, trimmed) }) { state, _, edited ->
+            state.copy(messages = state.messages.map { if (it.id == edited.id) edited else it })
+        }
+    }
+
+    fun confirmDelete() = runAction({ repository.deleteMessage(room.id, it.id) }) { state, message, _ ->
+        state.copy(messages = state.messages.filterNot { it.id == message.id })
+    }
+
+    /** The backend hides a reported message from everyone, so it leaves the list here too. */
+    fun submitReport(reason: String) = runAction({ moderation.flagChatMessage(it.id, reason) }) { state, message, _ ->
+        state.copy(
+            messages = state.messages.filterNot { it.id == message.id },
+            notice = "Thanks. The message was reported and is hidden while a moderator reviews it."
+        )
+    }
 
     // Typing: whether we've told the room we're typing, the job that says
     // we've stopped after a pause, and one expiry per person typing (in case
@@ -448,7 +519,12 @@ class ChatRoomViewModel(
 }
 
 @Composable
-fun ChatScreen(viewModel: ChatViewModel, repository: ChatRepository, onSessionExpired: () -> Unit) {
+fun ChatScreen(
+    viewModel: ChatViewModel,
+    repository: ChatRepository,
+    moderationRepository: ModerationRepository,
+    onSessionExpired: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(Unit) { viewModel.load() }
@@ -472,7 +548,7 @@ fun ChatScreen(viewModel: ChatViewModel, repository: ChatRepository, onSessionEx
     val openRoom = uiState.openRoom
     if (openRoom != null) {
         BackHandler(onBack = viewModel::close)
-        val roomViewModel = remember(openRoom.id) { ChatRoomViewModel(repository, openRoom) }
+        val roomViewModel = remember(openRoom.id) { ChatRoomViewModel(repository, moderationRepository, openRoom) }
         ChatRoomScreen(roomViewModel, onBack = viewModel::close, onSessionExpired = viewModel::onSessionExpired)
     } else {
         ChatListScreen(uiState, viewModel)
@@ -640,7 +716,12 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
                         }
                     }
                     items(uiState.messages, key = { it.id }) { message ->
-                        MessageRow(message, onOpenMedia = { viewing = it })
+                        MessageRow(
+                            message,
+                            isMine = viewModel.isMine(message),
+                            onOpenMedia = { viewing = it },
+                            onAction = viewModel::startAction
+                        )
                     }
                 }
             }
@@ -653,6 +734,40 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
 
         uiState.errorMessage?.let {
             ErrorText(it, Modifier.padding(horizontal = 16.dp).testTag("chat-error"))
+        }
+        uiState.notice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = GreywireMuted,
+                modifier = Modifier.fillMaxWidth().readableWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat-notice")
+            )
+        }
+        when (val action = uiState.action) {
+            is MessageAction.Edit -> EditMessageDialog(
+                initial = action.message.message.orEmpty(),
+                busy = uiState.actionBusy,
+                error = uiState.actionError,
+                onSave = viewModel::saveEdit,
+                onDismiss = viewModel::dismissAction
+            )
+            is MessageAction.Delete -> ConfirmDialog(
+                title = "Delete this message?",
+                text = uiState.actionError ?: "It will be removed for everyone in the conversation.",
+                confirmLabel = if (uiState.actionBusy) "Deleting" else "Delete",
+                dismissLabel = "Cancel",
+                onConfirm = viewModel::confirmDelete,
+                onDismiss = viewModel::dismissAction
+            )
+            is MessageAction.Report -> FlagDialog(
+                busy = uiState.actionBusy,
+                error = uiState.actionError,
+                onSubmit = viewModel::submitReport,
+                onDismiss = viewModel::dismissAction,
+                title = "Report message",
+                text = "Our moderation team will review this message. It's hidden from everyone until then."
+            )
+            null -> Unit
         }
         typingLabel(uiState.typing)?.let {
             Text(
@@ -721,39 +836,143 @@ private sealed interface MediaView {
     data class Video(override val path: String) : MediaView
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(message: ChatMessage, onOpenMedia: (MediaView) -> Unit) {
+private fun MessageRow(
+    message: ChatMessage,
+    isMine: Boolean,
+    onOpenMedia: (MediaView) -> Unit,
+    onAction: (MessageAction) -> Unit
+) {
     val handle = message.handle ?: "Unknown"
-    Row(modifier = Modifier.fillMaxWidth().padding(end = 40.dp)) {
-        InitialAvatar(handle, size = 32.dp)
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(handle, style = MonoSmallStyle, color = GreywireCopper)
-                message.createdAt?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(formatTime(it), style = MaterialTheme.typography.bodySmall, color = GreywireMuted)
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = { menuOpen = true },
+                    onLongClickLabel = "Message options"
+                )
+                .padding(end = 40.dp)
+                .testTag("message-${message.id}")
+        ) {
+            InitialAvatar(handle, size = 32.dp)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(handle, style = MonoSmallStyle, color = GreywireCopper)
+                    message.createdAt?.let {
+                        Spacer(Modifier.width(8.dp))
+                        Text(formatTime(it), style = MaterialTheme.typography.bodySmall, color = GreywireMuted)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                if (!message.message.isNullOrBlank()) {
+                    Text(message.message, style = MaterialTheme.typography.bodyMedium, color = GreywireText)
+                }
+                message.imagePath?.let { path ->
+                    ChatImage(
+                        path = path,
+                        onOpen = { onOpenMedia(MediaView.Image(path)) },
+                    onLongClick = { menuOpen = true },
+                        modifier = Modifier.padding(top = 4.dp).testTag("message-image-${message.id}")
+                    )
+                }
+                message.videoPath?.let { path ->
+                    ChatVideoTile(
+                        onOpen = { onOpenMedia(MediaView.Video(path)) },
+                    onLongClick = { menuOpen = true },
+                        modifier = Modifier.padding(top = 4.dp).testTag("message-video-${message.id}")
+                    )
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            if (!message.message.isNullOrBlank()) {
-                Text(message.message, style = MaterialTheme.typography.bodyMedium, color = GreywireText)
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            containerColor = GreywireSurface,
+            modifier = Modifier.popupTestTags().testTag("message-menu")
+        ) {
+            fun choose(action: MessageAction) {
+                menuOpen = false
+                onAction(action)
             }
-            message.imagePath?.let { path ->
-                ChatImage(
-                    path = path,
-                    onOpen = { onOpenMedia(MediaView.Image(path)) },
-                    modifier = Modifier.padding(top = 4.dp).testTag("message-image-${message.id}")
+            if (isMine) {
+                // Only the text can be edited (a photo or video stays as it is)
+                if (!message.message.isNullOrBlank()) {
+                    DropdownMenuItem(
+                        text = { Text("Edit", color = GreywireText) },
+                        onClick = { choose(MessageAction.Edit(message)) },
+                        modifier = Modifier.testTag("edit-message-item")
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    onClick = { choose(MessageAction.Delete(message)) },
+                    modifier = Modifier.testTag("delete-message-item")
                 )
-            }
-            message.videoPath?.let { path ->
-                ChatVideoTile(
-                    onOpen = { onOpenMedia(MediaView.Video(path)) },
-                    modifier = Modifier.padding(top = 4.dp).testTag("message-video-${message.id}")
+            } else {
+                DropdownMenuItem(
+                    text = { Text("Report", color = MaterialTheme.colorScheme.error) },
+                    onClick = { choose(MessageAction.Report(message)) },
+                    modifier = Modifier.testTag("report-message-item")
                 )
             }
         }
     }
+}
+
+/** Edits a message's text (the web allows up to 1000 characters). */
+@Composable
+private fun EditMessageDialog(
+    initial: String,
+    busy: Boolean,
+    error: String?,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf(initial) }
+    val canSave = text.isNotBlank() && text.trim() != initial.trim() && text.length <= 1000 && !busy
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.popupTestTags().testTag("edit-message-dialog"),
+        containerColor = GreywireSurface,
+        titleContentColor = GreywireText,
+        textContentColor = GreywireMuted,
+        title = { Text("Edit message") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    minLines = 2,
+                    maxLines = 8,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = greywireTextFieldColors(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    supportingText = if (text.length > 900) {
+                        { Text("${text.length} / 1000") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth().testTag("edit-message-input")
+                )
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    ErrorText(it, Modifier.testTag("edit-message-error"))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text) }, enabled = canSave, modifier = Modifier.testTag("edit-message-save-button")) {
+                Text(if (busy) "Saving" else "Save", color = if (canSave) GreywireCopper else GreywireMuted)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = GreywireText) }
+        }
+    )
 }
 
 @Composable

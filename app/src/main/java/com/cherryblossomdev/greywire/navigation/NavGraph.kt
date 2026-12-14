@@ -262,7 +262,12 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
             }
             composable(Screen.Chat.route) {
                 val viewModel = remember { ChatViewModel(deps.chatRepository) }
-                ChatScreen(viewModel = viewModel, repository = deps.chatRepository, onSessionExpired = ::performLogout)
+                ChatScreen(
+                    viewModel = viewModel,
+                    repository = deps.chatRepository,
+                    moderationRepository = deps.moderationRepository,
+                    onSessionExpired = ::performLogout
+                )
             }
             composable(Screen.Friends.route) {
                 val viewModel = remember { FriendsViewModel(deps.friendsRepository, deps.chatRepository) }
