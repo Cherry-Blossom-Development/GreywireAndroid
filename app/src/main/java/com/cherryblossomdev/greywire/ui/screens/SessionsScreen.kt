@@ -24,11 +24,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +70,7 @@ import com.cherryblossomdev.greywire.data.FriendsRepository
 import com.cherryblossomdev.greywire.data.LyricsRepository
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.network.Band
+import com.cherryblossomdev.greywire.network.RetrofitClient
 import com.cherryblossomdev.greywire.network.Session
 import com.cherryblossomdev.greywire.network.formatDuration
 import com.cherryblossomdev.greywire.ui.components.EmptyStateCard
@@ -105,8 +108,8 @@ import java.util.Locale
 // their bandmates', playback, 1-10 ratings, uploading (SessionUploadScreen)
 // and deleting your own. A session and the upload form open inside the tab,
 // as on iOS. Comments (SessionComments.kt) are on the session screen, and
-// your own sessions have Edit details (SessionEditScreen.kt).
-// Recording and sharing come later. Lyric Lab (roadmap
+// your own sessions have Edit details (SessionEditScreen.kt), and Share in
+// the top bar sends the session's public link. Recording comes later. Lyric Lab (roadmap
 // 3.1, LyricLabScreen.kt) opens inside the tab from a card on My Sessions. The Bands section
 // (roadmap 2.5, BandsScreen.kt) lists the user's bands and invites; a band
 // and the create form also open inside the tab.
@@ -614,7 +617,20 @@ private fun SessionDetailScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().testTag("session-detail-screen")) {
-        GreywireTopBar(title = "Session", onBack = onBack)
+        val context = LocalContext.current
+        GreywireTopBar(
+            title = "Session",
+            onBack = onBack,
+            actions = {
+                // Any session, yours or a bandmate's, as on the web
+                IconButton(
+                    onClick = { shareSession(context, session) },
+                    modifier = Modifier.testTag("share-session-button")
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share", tint = GreywireText)
+                }
+            }
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -875,6 +891,16 @@ private fun DetailRow(label: String, value: String) {
 private fun SectionDivider() {
     HorizontalDivider(color = GreywireLine, thickness = 1.dp)
     Spacer(Modifier.height(32.dp))
+}
+
+/** Opens the share sheet with the session's public link. */
+private fun shareSession(context: android.content.Context, session: Session) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_SUBJECT, session.displayName)
+        putExtra(android.content.Intent.EXTRA_TEXT, RetrofitClient.sessionShareUrl(session.id))
+    }
+    context.startActivity(android.content.Intent.createChooser(send, "Share session"))
 }
 
 private fun formatRating(value: Double): String = String.format(Locale.US, "%.1f", value)

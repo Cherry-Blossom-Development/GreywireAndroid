@@ -154,6 +154,12 @@ object RetrofitClient {
     /** A band's public page on the Greywire community. */
     fun bandPageUrl(bandUrl: String): String = "${COMMUNITY_URL}band/$bandUrl"
 
+    /**
+     * A session's share link, as the web's Share gives on Greywire: a public
+     * page where anyone with the link can play it, without signing in.
+     */
+    fun sessionShareUrl(sessionId: Int): String = "${COMMUNITY_URL}sessions/$sessionId"
+
     /** A file the backend serves from S3, such as a profile photo: `/api/uploads/<path>`. */
     fun uploadUrl(path: String): String = "${BASE_URL}api/uploads/$path"
 
