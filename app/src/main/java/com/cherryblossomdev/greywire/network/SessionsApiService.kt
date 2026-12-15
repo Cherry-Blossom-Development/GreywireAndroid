@@ -99,6 +99,42 @@ data class PracticeSuggestions(
     val commonNames: List<String> = emptyList()
 )
 
+/** A comment's author, as `/api/sessions/:id/comments` sends it (camelCase). */
+data class CommentAuthor(
+    val handle: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    /** An `/api/uploads/` path. */
+    val photo: String? = null
+) {
+    val displayName: String
+        get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { handle ?: "Unknown" }
+}
+
+/**
+ * A comment on a session. Top-level comments carry their [replies] (one level
+ * deep); a reply whose parent was deleted comes back as a top-level comment.
+ */
+data class SessionComment(
+    val id: Int = 0,
+    val userId: Int = 0,
+    val parentId: Int? = null,
+    val content: String = "",
+    val createdAt: String? = null,
+    val author: CommentAuthor? = null,
+    val replies: List<SessionComment>? = null
+)
+
+data class SessionCommentsResponse(val comments: List<SessionComment> = emptyList())
+
+data class SessionCommentResponse(val comment: SessionComment? = null)
+
+/** [parentId] makes it a reply (to a top-level comment). Up to 2000 characters. */
+data class NewSessionCommentRequest(
+    val content: String,
+    @SerializedName("parent_id") val parentId: Int? = null
+)
+
 data class Instrument(val id: Int, val name: String)
 
 data class InstrumentsResponse(val instruments: List<Instrument> = emptyList())
@@ -154,6 +190,27 @@ interface SessionsApiService {
     /** Sessions uploaded by the user's bandmates in shared bands. */
     @GET("api/sessions/band-members")
     suspend fun getBandMemberSessions(@Header("Authorization") token: String): Response<SessionsResponse>
+
+    /** Comments, oldest first, with their replies. Anyone who can play the session can read and post. */
+    @GET("api/sessions/{id}/comments")
+    suspend fun getComments(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int
+    ): Response<SessionCommentsResponse>
+
+    @POST("api/sessions/{id}/comments")
+    suspend fun postComment(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body request: NewSessionCommentRequest
+    ): Response<SessionCommentResponse>
+
+    /** Deletes one of the user's own comments (a soft delete). */
+    @DELETE("api/sessions/comments/{commentId}")
+    suspend fun deleteComment(
+        @Header("Authorization") token: String,
+        @Path("commentId") commentId: Int
+    ): Response<MessageResponse>
 
     @POST("api/sessions/{id}/rate")
     suspend fun rate(

@@ -3,6 +3,10 @@ package com.cherryblossomdev.greywire.data
 import com.cherryblossomdev.greywire.network.BandsResponse
 import com.cherryblossomdev.greywire.network.InstrumentsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
+import com.cherryblossomdev.greywire.network.NewSessionCommentRequest
+import com.cherryblossomdev.greywire.network.SessionComment
+import com.cherryblossomdev.greywire.network.SessionCommentResponse
+import com.cherryblossomdev.greywire.network.SessionCommentsResponse
 import com.cherryblossomdev.greywire.network.PracticeSuggestions
 import com.cherryblossomdev.greywire.network.RateSessionRequest
 import com.cherryblossomdev.greywire.network.RetrofitClient
@@ -89,6 +93,24 @@ class SessionsRepository(
     /** Deletes one of the user's own sessions. */
     suspend fun delete(sessionId: Int): AuthResult<MessageResponse> =
         authedCall(tokenManager, "Couldn't delete the session") { api.delete(it, sessionId) }
+
+    suspend fun getComments(sessionId: Int): AuthResult<SessionCommentsResponse> =
+        authedCall(tokenManager, "Couldn't load comments") { api.getComments(it, sessionId) }
+
+    /** Posts a comment, or a reply to the top-level comment [parentId]. */
+    suspend fun postComment(sessionId: Int, content: String, parentId: Int?): AuthResult<SessionCommentResponse> =
+        authedCall(tokenManager, "Couldn't post your comment") {
+            api.postComment(it, sessionId, NewSessionCommentRequest(content.trim(), parentId))
+        }
+
+    suspend fun deleteComment(commentId: Int): AuthResult<MessageResponse> =
+        authedCall(tokenManager, "Couldn't delete the comment") { api.deleteComment(it, commentId) }
+
+    /** Whether the signed-in user wrote [comment] (by handle, as the web checks). */
+    fun isMine(comment: SessionComment): Boolean {
+        val me = tokenManager.getUsername() ?: return false
+        return comment.author?.handle.equals(me, ignoreCase = true)
+    }
 
     /** The playback stream (the compressed copy; supports range requests for seeking). */
     fun streamUrl(sessionId: Int): String = "${RetrofitClient.BASE_URL}api/sessions/$sessionId/stream"

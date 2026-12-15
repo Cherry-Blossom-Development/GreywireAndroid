@@ -104,7 +104,8 @@ import java.util.Locale
 // The Sessions tab (roadmap 2.2 and 2.4, in part): the user's recordings and
 // their bandmates', playback, 1-10 ratings, uploading (SessionUploadScreen)
 // and deleting your own. A session and the upload form open inside the tab,
-// as on iOS. Recording, comments and sharing come later. Lyric Lab (roadmap
+// as on iOS. Comments (SessionComments.kt) are on the session screen.
+// Recording and sharing come later. Lyric Lab (roadmap
 // 3.1, LyricLabScreen.kt) opens inside the tab from a card on My Sessions. The Bands section
 // (roadmap 2.5, BandsScreen.kt) lists the user's bands and invites; a band
 // and the create form also open inside the tab.
@@ -368,10 +369,17 @@ fun SessionsScreen(
     } else if (openSession != null) {
         BackHandler(onBack = viewModel::close)
         val detailViewModel = remember(openSession.id) { SessionDetailViewModel(repository, openSession) }
+        // Held by the tab's back stack entry, so the comments (and a typed one)
+        // are still there after opening a commenter's profile
+        val commentsViewModel = viewModel(key = "comments-${openSession.id}") {
+            SessionCommentsViewModel(repository, openSession.id)
+        }
         SessionDetailScreen(
             detailViewModel,
+            commentsViewModel,
             canDelete = uiState.openSessionIsMine,
             onBack = viewModel::close,
+            onOpenProfile = onOpenProfile,
             onSessionExpired = viewModel::onSessionExpired
         )
     } else if (uiState.isBandFormOpen) {
@@ -550,8 +558,10 @@ internal fun SessionRow(session: Session, showUploader: Boolean, onClick: () -> 
 @Composable
 private fun SessionDetailScreen(
     viewModel: SessionDetailViewModel,
+    commentsViewModel: SessionCommentsViewModel,
     canDelete: Boolean,
     onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit,
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -625,6 +635,10 @@ private fun SessionDetailScreen(
                     session.uploaderHandle?.let { DetailRow("By", "@$it") }
                 }
             }
+            Spacer(Modifier.height(24.dp))
+
+            SectionDivider()
+            SessionCommentsSection(commentsViewModel, onOpenProfile = onOpenProfile, onSessionExpired = onSessionExpired)
             if (canDelete) {
                 Spacer(Modifier.height(24.dp))
                 GreywireGhostButton(
