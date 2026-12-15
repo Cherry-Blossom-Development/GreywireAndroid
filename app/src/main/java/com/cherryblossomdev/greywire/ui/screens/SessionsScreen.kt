@@ -104,7 +104,8 @@ import java.util.Locale
 // The Sessions tab (roadmap 2.2 and 2.4, in part): the user's recordings and
 // their bandmates', playback, 1-10 ratings, uploading (SessionUploadScreen)
 // and deleting your own. A session and the upload form open inside the tab,
-// as on iOS. Comments (SessionComments.kt) are on the session screen.
+// as on iOS. Comments (SessionComments.kt) are on the session screen, and
+// your own sessions have Edit details (SessionEditScreen.kt).
 // Recording and sharing come later. Lyric Lab (roadmap
 // 3.1, LyricLabScreen.kt) opens inside the tab from a card on My Sessions. The Bands section
 // (roadmap 2.5, BandsScreen.kt) lists the user's bands and invites; a band
@@ -128,8 +129,10 @@ data class SessionsUiState(
     val section: SessionsSection = SessionsSection.Mine,
     /** The session being shown, if any. */
     val openSession: Session? = null,
-    /** Whether the user can delete [openSession] (it's one of theirs). */
+    /** Whether the user can edit and delete [openSession] (it's one of theirs). */
     val openSessionIsMine: Boolean = false,
+    /** The open session's Edit details form is showing. */
+    val isEditOpen: Boolean = false,
     /** The upload form is showing. */
     val isUploadOpen: Boolean = false,
     /** A new one each time the upload form opens, so it starts empty but keeps its contents under the paywall. */
@@ -160,8 +163,17 @@ class SessionsViewModel(
 
     /** Back from a session: reload, so a new rating (or a deletion) shows in the list. */
     fun close() {
-        _uiState.value = _uiState.value.copy(openSession = null, openSessionIsMine = false)
+        _uiState.value = _uiState.value.copy(openSession = null, openSessionIsMine = false, isEditOpen = false)
         load()
+    }
+
+    fun openEdit() {
+        _uiState.value = _uiState.value.copy(isEditOpen = true)
+    }
+
+    /** Back from Edit details; after a save the session screen shows the new details. */
+    fun closeEdit(saved: Session?) {
+        _uiState.value = _uiState.value.copy(isEditOpen = false, openSession = saved ?: _uiState.value.openSession)
     }
 
     fun openUpload() {
@@ -366,9 +378,20 @@ fun SessionsScreen(
             onBack = viewModel::closeLyricLab,
             onSessionExpired = viewModel::onSessionExpired
         )
+    } else if (openSession != null && uiState.isEditOpen) {
+        val editViewModel = remember(openSession) { SessionEditViewModel(repository, openSession) }
+        val isSaving = editViewModel.uiState.collectAsState().value.isSaving
+        BackHandler { if (!isSaving) viewModel.closeEdit(saved = null) }
+        SessionEditScreen(
+            editViewModel,
+            onBack = { viewModel.closeEdit(saved = null) },
+            onSaved = { viewModel.closeEdit(saved = it) },
+            onSessionExpired = viewModel::onSessionExpired
+        )
     } else if (openSession != null) {
         BackHandler(onBack = viewModel::close)
-        val detailViewModel = remember(openSession.id) { SessionDetailViewModel(repository, openSession) }
+        // Keyed by the session itself, so saved edits show
+        val detailViewModel = remember(openSession) { SessionDetailViewModel(repository, openSession) }
         // Held by the tab's back stack entry, so the comments (and a typed one)
         // are still there after opening a commenter's profile
         val commentsViewModel = viewModel(key = "comments-${openSession.id}") {
@@ -377,7 +400,8 @@ fun SessionsScreen(
         SessionDetailScreen(
             detailViewModel,
             commentsViewModel,
-            canDelete = uiState.openSessionIsMine,
+            isMine = uiState.openSessionIsMine,
+            onEdit = viewModel::openEdit,
             onBack = viewModel::close,
             onOpenProfile = onOpenProfile,
             onSessionExpired = viewModel::onSessionExpired
@@ -559,7 +583,8 @@ internal fun SessionRow(session: Session, showUploader: Boolean, onClick: () -> 
 private fun SessionDetailScreen(
     viewModel: SessionDetailViewModel,
     commentsViewModel: SessionCommentsViewModel,
-    canDelete: Boolean,
+    isMine: Boolean,
+    onEdit: () -> Unit,
     onBack: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onSessionExpired: () -> Unit
@@ -635,11 +660,17 @@ private fun SessionDetailScreen(
                     session.uploaderHandle?.let { DetailRow("By", "@$it") }
                 }
             }
+            if (isMine) {
+                Spacer(Modifier.height(12.dp))
+                GreywireGhostButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().testTag("edit-session-button")) {
+                    Text("Edit details", style = MaterialTheme.typography.labelMedium)
+                }
+            }
             Spacer(Modifier.height(24.dp))
 
             SectionDivider()
             SessionCommentsSection(commentsViewModel, onOpenProfile = onOpenProfile, onSessionExpired = onSessionExpired)
-            if (canDelete) {
+            if (isMine) {
                 Spacer(Modifier.height(24.dp))
                 GreywireGhostButton(
                     onClick = { confirmDelete = true },

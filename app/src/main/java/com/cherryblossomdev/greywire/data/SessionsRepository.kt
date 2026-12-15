@@ -12,6 +12,7 @@ import com.cherryblossomdev.greywire.network.RateSessionRequest
 import com.cherryblossomdev.greywire.network.RetrofitClient
 import com.cherryblossomdev.greywire.network.SessionRatingResponse
 import com.cherryblossomdev.greywire.network.SessionResponse
+import com.cherryblossomdev.greywire.network.SessionUpdate
 import com.cherryblossomdev.greywire.network.SessionsApiService
 import com.cherryblossomdev.greywire.network.SessionsResponse
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -89,6 +90,9 @@ class SessionsRepository(
             )
         }
     }
+
+    suspend fun update(sessionId: Int, update: SessionUpdate): AuthResult<SessionResponse> =
+        authedCall(tokenManager, "Couldn't save the changes") { api.update(it, sessionId, update) }
 
     /** Deletes one of the user's own sessions. */
     suspend fun delete(sessionId: Int): AuthResult<MessageResponse> =

@@ -9,6 +9,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
@@ -72,6 +73,18 @@ data class SessionRatingResponse(
 )
 
 data class SessionResponse(val session: Session? = null)
+
+/**
+ * The details of one of the user's sessions (PATCH, which changes only the
+ * fields sent; Gson leaves null ones out). An empty [recordedAt] clears the
+ * date, and 0 clears the band or instrument (the backend stores `|| null`).
+ */
+data class SessionUpdate(
+    val name: String,
+    @SerializedName("recorded_at") val recordedAt: String,
+    @SerializedName("band_id") val bandId: Int? = null,
+    @SerializedName("instrument_id") val instrumentId: Int? = null
+)
 
 /** A band the user is in (or invited to). Greywire's bands only, with X-Site: greywire. */
 data class Band(
@@ -156,6 +169,14 @@ interface SessionsApiService {
         @Part("recorded_at") recordedAt: RequestBody?,
         @Part("band_id") bandId: RequestBody?,
         @Part("instrument_id") instrumentId: RequestBody?
+    ): Response<SessionResponse>
+
+    /** Changes one of the user's own sessions' details. */
+    @PATCH("api/sessions/{id}")
+    suspend fun update(
+        @Header("Authorization") token: String,
+        @Path("id") id: Int,
+        @Body request: SessionUpdate
     ): Response<SessionResponse>
 
     /** Deletes one of the user's own sessions. */

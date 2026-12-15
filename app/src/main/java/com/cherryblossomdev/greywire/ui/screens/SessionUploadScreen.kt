@@ -701,7 +701,7 @@ internal fun PickerField(
 /** A date picker limited to the dates the backend accepts: 1950 to today. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RecordedDateDialog(initialMillis: Long?, onConfirm: (Long?) -> Unit, onDismiss: () -> Unit) {
+internal fun RecordedDateDialog(initialMillis: Long?, onConfirm: (Long?) -> Unit, onDismiss: () -> Unit) {
     val today = remember { todayUtcMillis() }
     val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
     val state = rememberDatePickerState(
