@@ -1,6 +1,32 @@
 package com.cherryblossomdev.greywire.ui.screens
 
+import android.Manifest
 import android.content.ContentResolver
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.cherryblossomdev.greywire.ui.theme.GreywireSignal
+import com.cherryblossomdev.greywire.ui.theme.GreywireSurface2
+import kotlinx.coroutines.delay
+import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +96,10 @@ import androidx.lifecycle.viewModelScope
 import com.cherryblossomdev.greywire.data.AuthResult
 import com.cherryblossomdev.greywire.data.BandsRepository
 import com.cherryblossomdev.greywire.data.MAX_UPLOAD_BYTES
+import com.cherryblossomdev.greywire.data.MAX_UPLOAD_MB
+import com.cherryblossomdev.greywire.data.RecordingService
+import com.cherryblossomdev.greywire.data.SessionRecorder
+import com.cherryblossomdev.greywire.network.AudioDefaults
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.data.tooLargeMessage
 import com.cherryblossomdev.greywire.network.Band
@@ -111,8 +141,22 @@ import java.util.UUID
 // transcodes it before answering. Over the free-tier limit it answers 402,
 // and the screen hands the message to the paywall.
 
-/** An audio file picked for upload, copied into the app's cache. */
-data class PickedAudio(val file: File, val fileName: String, val mimeType: String, val size: Long)
+/**
+ * An audio file for upload in the app's cache: one picked (and copied), or
+ * one recorded here, which has [recordedSeconds].
+ */
+data class PickedAudio(
+    val file: File,
+    val fileName: String,
+    val mimeType: String,
+    val size: Long,
+    val recordedSeconds: Int? = null
+) {
+    val isRecording: Boolean get() = recordedSeconds != null
+}
+
+/** What a confirmed "discard the recording" leads to. */
+enum class PendingDiscard { Close, RecordAgain }
 
 /** The earliest recording date the backend accepts (MIN_RECORDED_YEAR). */
 private const val MIN_RECORDED_YEAR = 1950
@@ -146,19 +190,46 @@ data class SessionUploadUiState(
     /** The backend's message when a free-tier limit was reached (402). */
     val paywallMessage: String? = null,
     val uploaded: Session? = null,
-    val sessionExpired: Boolean = false
+    val sessionExpired: Boolean = false,
+    /** Recording now (roadmap 2.3); [SessionUploadViewModel.recordingSeconds] has the time. */
+    val isRecording: Boolean = false,
+    /** Stopped, and the file is being finished. */
+    val isFinishingRecording: Boolean = false,
+    /** About how many minutes fit under the upload limit with the user's settings. */
+    val recordingLimitMinutes: Int = 0,
+    /** Said after a recording stops itself at the upload limit. */
+    val recordingNotice: String? = null,
+    /** Waiting for the user to confirm throwing a recording away. */
+    val pendingDiscard: PendingDiscard? = null
 ) {
-    val canUpload: Boolean get() = picked != null && !isPreparing && !isUploading
+    val isBusy: Boolean get() = isPreparing || isUploading || isRecording || isFinishingRecording
+    val canUpload: Boolean get() = picked != null && !isBusy
+    /** Leaving would lose a recording made here. */
+    val hasUnsavedRecording: Boolean get() = isRecording || isFinishingRecording || picked?.isRecording == true
 }
 
 class SessionUploadViewModel(
     private val repository: SessionsRepository,
     private val bandsRepository: BandsRepository,
-    private val cacheDir: File
+    private val appContext: Context
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SessionUploadUiState())
+    private val cacheDir: File = appContext.cacheDir
+    private val _uiState = MutableStateFlow(SessionUploadUiState(recordingLimitMinutes = limitMinutes(AudioDefaults())))
     val uiState: StateFlow<SessionUploadUiState> = _uiState
+
+    private val recorder = SessionRecorder(appContext, viewModelScope)
+    /** Separate from [uiState], so the clock and meter don't redraw the whole form. */
+    val recordingSeconds: StateFlow<Int> = recorder.seconds
+    val recordingLevel: StateFlow<Float> = recorder.level
+    /** The user's recording settings from the web; the backend's defaults until they load. */
+    private var audioDefaults = AudioDefaults()
+
+    init {
+        viewModelScope.launch {
+            recorder.limitReached.collect { reached -> if (reached) finishRecording(atLimit = true) }
+        }
+    }
 
     /** The picked file's name without its extension, the name to fall back on. */
     private var fileName: String? = null
@@ -173,6 +244,12 @@ class SessionUploadViewModel(
         viewModelScope.launch {
             val bands = async { repository.getBands() }
             val instruments = async { repository.getInstruments() }
+            launch {
+                (repository.getAudioDefaults() as? AuthResult.Success)?.data?.let { defaults ->
+                    audioDefaults = defaults
+                    _uiState.value = _uiState.value.copy(recordingLimitMinutes = limitMinutes(defaults))
+                }
+            }
             val bandsResult = bands.await()
             if (bandsResult is AuthResult.Error && bandsResult.unauthorized) {
                 _uiState.value = _uiState.value.copy(sessionExpired = true)
@@ -240,7 +317,7 @@ class SessionUploadViewModel(
             val result = withContext(Dispatchers.IO) { copyToCache(resolver, uri) }
             result.fold(
                 onSuccess = { picked ->
-                    discard()
+                    discardPicked()
                     fileName = picked.fileName.substringBeforeLast('.')
                     _uiState.value = _uiState.value.copy(picked = picked, isPreparing = false)
                     // Named after the file, unless the user typed a name or there's a suggested one
@@ -287,7 +364,7 @@ class SessionUploadViewModel(
             )
             _uiState.value = when (result) {
                 is AuthResult.Success -> {
-                    discard()
+                    discardPicked()
                     _uiState.value.copy(isUploading = false, picked = null, uploaded = result.data.session)
                 }
                 is AuthResult.Error -> _uiState.value.copy(
@@ -300,12 +377,107 @@ class SessionUploadViewModel(
         }
     }
 
+    // ===== Recording (roadmap 2.3) =====
+
+    /**
+     * Record was tapped (with the microphone allowed). Over an earlier
+     * recording it asks first, as that recording would be lost.
+     */
+    fun requestRecord() {
+        val state = _uiState.value
+        if (state.isBusy) return
+        if (state.picked?.isRecording == true) {
+            _uiState.value = state.copy(pendingDiscard = PendingDiscard.RecordAgain)
+        } else {
+            startRecording()
+        }
+    }
+
+    /** Starts recording; [RecordingService] keeps it going with the screen off. */
+    fun startRecording() {
+        val state = _uiState.value
+        if (state.isBusy) return
+        try {
+            recorder.start(File(cacheDir, "uploads"), audioDefaults)
+        } catch (e: Exception) {
+            _uiState.value = state.copy(
+                pendingDiscard = null,
+                errorMessage = "Couldn't start recording. Another app may be using the microphone."
+            )
+            return
+        }
+        RecordingService.start(appContext)
+        _uiState.value = state.copy(isRecording = true, pendingDiscard = null, errorMessage = null, recordingNotice = null)
+    }
+
+    fun stopRecording() = finishRecording(atLimit = false)
+
+    /** Stops and puts the recording in the form, replacing any file there. */
+    private fun finishRecording(atLimit: Boolean) {
+        if (!_uiState.value.isRecording) return
+        _uiState.value = _uiState.value.copy(isRecording = false, isFinishingRecording = true)
+        viewModelScope.launch {
+            val recording = recorder.stop()
+            RecordingService.stop(appContext)
+            if (recording == null) {
+                _uiState.value = _uiState.value.copy(
+                    isFinishingRecording = false,
+                    errorMessage = "Nothing was recorded. Check that the app can use the microphone."
+                )
+                return@launch
+            }
+            discardPicked()
+            fileName = defaultRecordingName()
+            _uiState.value = _uiState.value.copy(
+                isFinishingRecording = false,
+                picked = PickedAudio(recording.file, recording.fileName, recording.mimeType, recording.file.length(), recording.seconds),
+                recordingNotice = if (atLimit) "Recording stopped at the $MAX_UPLOAD_MB MB upload limit. Upload this part, then record the rest." else null
+            )
+            fillName()
+        }
+    }
+
+    /**
+     * Back or the top bar's arrow. True when the form can close now;
+     * otherwise it asks first, as a recording made here would be lost.
+     */
+    fun requestClose(): Boolean {
+        val state = _uiState.value
+        if (!state.hasUnsavedRecording) return true
+        _uiState.value = state.copy(pendingDiscard = PendingDiscard.Close)
+        return false
+    }
+
+    fun dismissDiscard() { _uiState.value = _uiState.value.copy(pendingDiscard = null) }
+
+    /** The confirmation to throw away the recording; the screen closes the form for [PendingDiscard.Close]. */
+    fun confirmDiscard() {
+        when (_uiState.value.pendingDiscard) {
+            PendingDiscard.RecordAgain -> startRecording()
+            PendingDiscard.Close -> {
+                discard()
+                _uiState.value = _uiState.value.copy(pendingDiscard = null)
+            }
+            null -> Unit
+        }
+    }
+
     override fun onCleared() {
         discard()
     }
 
-    /** Deletes the cached copy of the picked file. The form calls it when it closes. */
+    /** Stops any recording and deletes the form's file. The form calls it when it closes. */
     fun discard() {
+        if (recorder.isRecording) {
+            recorder.cancel()
+            RecordingService.stop(appContext)
+            _uiState.value = _uiState.value.copy(isRecording = false)
+        }
+        discardPicked()
+    }
+
+    /** Deletes the cached copy of the picked (or recorded) file. */
+    private fun discardPicked() {
         _uiState.value.picked?.file?.delete()
     }
 
@@ -336,6 +508,25 @@ class SessionUploadViewModel(
     }
 }
 
+/** "Session - December 16, 2026", the web's name for a new recording. */
+private fun defaultRecordingName(): String =
+    "Session - " + SimpleDateFormat("MMMM d, yyyy", Locale.US).format(java.util.Date())
+
+/** About how many minutes of recording fit under the upload limit. */
+private fun limitMinutes(defaults: AudioDefaults): Int {
+    val bytesPerSecond = if (SessionRecorder.isEmulator) 44100 * 2 // 16-bit mono WAV
+    else (defaults.bitrate ?: 256_000).coerceIn(64_000, 320_000) / 8
+    return (MAX_UPLOAD_BYTES / bytesPerSecond / 60).toInt()
+}
+
+/** "3:07" or "1:02:45". */
+internal fun formatClock(seconds: Int): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    val s = seconds % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+}
+
 /** Today as UTC midnight of the local date, the way DatePicker counts. */
 internal fun todayUtcMillis(): Long {
     val local = Calendar.getInstance()
@@ -362,7 +553,9 @@ fun SessionUploadScreen(
     onBack: () -> Unit,
     onUploaded: (Session?) -> Unit,
     onShowPaywall: (String) -> Unit,
-    onSessionExpired: () -> Unit
+    onSessionExpired: () -> Unit,
+    /** The user confirmed leaving and losing the recording. */
+    onDiscardConfirmed: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -370,6 +563,37 @@ fun SessionUploadScreen(
         uri?.let { viewModel.pick(context.contentResolver, it) }
     }
     var showDatePicker by remember { mutableStateOf(false) }
+    // Set when the microphone was refused; once Android stops asking, only Settings can allow it
+    var micRefused by remember { mutableStateOf(false) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micRefused = !granted
+        if (granted) viewModel.requestRecord()
+    }
+    val onRecord = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            micRefused = false
+            viewModel.requestRecord()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    uiState.pendingDiscard?.let { pending ->
+        ConfirmDialog(
+            title = if (uiState.isRecording) "Stop and discard the recording?" else "Discard the recording?",
+            text = when (pending) {
+                PendingDiscard.Close -> "It hasn't been uploaded, so it will be lost."
+                PendingDiscard.RecordAgain -> "Recording again replaces the one you made, which hasn't been uploaded."
+            },
+            confirmLabel = if (pending == PendingDiscard.Close) "Discard" else "Record again",
+            dismissLabel = "Keep it",
+            onConfirm = {
+                viewModel.confirmDiscard()
+                if (pending == PendingDiscard.Close) onDiscardConfirmed()
+            },
+            onDismiss = viewModel::dismissDiscard
+        )
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(uiState.sessionExpired) {
@@ -415,13 +639,28 @@ fun SessionUploadScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "MP3, WAV, M4A, FLAC, OGG and other audio files, up to 100 MB.",
+                "Record here, or choose an MP3, WAV, M4A, FLAC, OGG or other audio file, up to 100 MB.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = GreywireMuted
             )
             Spacer(Modifier.height(24.dp))
 
-            FileCard(uiState, enabled = !uiState.isUploading, onPick = { picker.launch("audio/*") })
+            FileCard(
+                uiState = uiState,
+                recordingSeconds = viewModel.recordingSeconds,
+                recordingLevel = viewModel.recordingLevel,
+                onPick = { picker.launch("audio/*") },
+                onRecord = onRecord,
+                onStop = viewModel::stopRecording
+            )
+            if (micRefused) {
+                Spacer(Modifier.height(12.dp))
+                MicRefusedNotice(onOpenSettings = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    )
+                })
+            }
             Spacer(Modifier.height(20.dp))
 
             SessionNameField(
@@ -594,30 +833,248 @@ private fun SessionNameField(
 }
 
 @Composable
-private fun FileCard(uiState: SessionUploadUiState, enabled: Boolean, onPick: () -> Unit) {
+private fun FileCard(
+    uiState: SessionUploadUiState,
+    recordingSeconds: StateFlow<Int>,
+    recordingLevel: StateFlow<Float>,
+    onPick: () -> Unit,
+    onRecord: () -> Unit,
+    onStop: () -> Unit
+) {
     val picked = uiState.picked
     GreywireCard(modifier = Modifier.testTag("upload-file-card")) {
+        if (uiState.isRecording) {
+            RecordingPanel(uiState.recordingLimitMinutes, recordingSeconds, recordingLevel, onStop)
+            return@GreywireCard
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.AudioFile, contentDescription = null, tint = if (picked != null) GreywireCopper else GreywireMuted)
+            Icon(
+                if (picked?.isRecording == true) Icons.Filled.Mic else Icons.Filled.AudioFile,
+                contentDescription = null,
+                tint = if (picked != null) GreywireCopper else GreywireMuted
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 when {
+                    uiState.isFinishingRecording -> Text("Finishing the recording...", style = MaterialTheme.typography.bodyMedium, color = GreywireMuted)
                     uiState.isPreparing -> Text("Opening the file...", style = MaterialTheme.typography.bodyMedium, color = GreywireMuted)
+                    picked?.recordedSeconds != null -> {
+                        Text("Recorded here", style = MaterialTheme.typography.titleMedium, color = GreywireText, modifier = Modifier.testTag("recorded-file"))
+                        Text(
+                            "${formatClock(picked.recordedSeconds)} · ${formatFileSize(picked.size)}",
+                            style = MonoSmallStyle,
+                            color = GreywireMuted,
+                            modifier = Modifier.testTag("recorded-length")
+                        )
+                    }
                     picked != null -> {
                         Text(picked.fileName, style = MaterialTheme.typography.titleMedium, color = GreywireText, maxLines = 2)
                         Text(formatFileSize(picked.size), style = MonoSmallStyle, color = GreywireMuted)
                     }
-                    else -> Text("No file chosen", style = MaterialTheme.typography.bodyMedium, color = GreywireMuted)
+                    else -> Text("No recording or file yet", style = MaterialTheme.typography.bodyMedium, color = GreywireMuted)
                 }
             }
         }
+        uiState.recordingNotice?.let { notice ->
+            Spacer(Modifier.height(12.dp))
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = GreywireCopper,
+                modifier = Modifier.testTag("recording-notice").semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        if (picked != null && !uiState.isPreparing) {
+            Spacer(Modifier.height(16.dp))
+            // Keyed on the file, so a new recording or file gets a fresh player
+            androidx.compose.runtime.key(picked.file) {
+                AudioPreview(picked.file, paused = uiState.isUploading)
+            }
+        }
         Spacer(Modifier.height(16.dp))
+        val enabled = !uiState.isBusy
+        GreywireButton(
+            onClick = onRecord,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("record-button")
+        ) {
+            Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (picked?.isRecording == true) "Record again" else "Record")
+        }
+        Spacer(Modifier.height(8.dp))
         GreywireGhostButton(
             onClick = onPick,
-            enabled = enabled && !uiState.isPreparing,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth().testTag("choose-file-button")
         ) {
-            Text(if (picked == null) "Choose audio file" else "Choose a different file", style = MaterialTheme.typography.labelMedium)
+            Text(if (picked == null) "Choose audio file" else "Choose a file instead", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** While recording: the time, a level meter and Stop. */
+@Composable
+private fun RecordingPanel(
+    limitMinutes: Int,
+    secondsFlow: StateFlow<Int>,
+    levelFlow: StateFlow<Float>,
+    onStop: () -> Unit
+) {
+    val seconds by secondsFlow.collectAsState()
+    val level by levelFlow.collectAsState()
+    val shownLevel by animateFloatAsState(level.coerceIn(0f, 1f), animationSpec = tween(80), label = "level")
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "dot"
+    )
+
+    Column(modifier = Modifier.fillMaxWidth().testTag("recording-panel")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(GreywireCopper.copy(alpha = dotAlpha))
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "RECORDING",
+                style = MonoSmallStyle,
+                color = GreywireCopper,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            formatClock(seconds),
+            style = MaterialTheme.typography.displaySmall,
+            color = GreywireText,
+            modifier = Modifier.testTag("recording-time")
+        )
+        Spacer(Modifier.height(12.dp))
+        // The input level, so the user can see the microphone is hearing them
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(GreywireLine)
+                .testTag("recording-level")
+                .semantics { contentDescription = "Input level" }
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(shownLevel)
+                    .height(8.dp)
+                    .background(if (shownLevel > 0.95f) MaterialTheme.colorScheme.error else GreywireSignal)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Keeps recording with the screen off. Stops by itself at the $MAX_UPLOAD_MB MB upload limit, after about $limitMinutes minutes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = GreywireMuted
+        )
+        Spacer(Modifier.height(16.dp))
+        GreywireButton(onClick = onStop, modifier = Modifier.fillMaxWidth().testTag("stop-recording-button")) {
+            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Stop")
+        }
+    }
+}
+
+/** Play and pause for the file in the form, to listen before uploading. */
+@Composable
+private fun AudioPreview(file: File, paused: Boolean) {
+    val context = LocalContext.current
+    var isPlaying by remember { mutableStateOf(false) }
+    var position by remember { mutableStateOf(0L) }
+    var duration by remember { mutableStateOf(0L) }
+    var failed by remember { mutableStateOf(false) }
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            prepare()
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (player.duration > 0) duration = player.duration
+                if (state == Player.STATE_ENDED) {
+                    player.pause()
+                    player.seekTo(0)
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) { failed = true }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(paused) { if (paused) player.pause() }
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            position = player.currentPosition
+            delay(250)
+        }
+        position = player.currentPosition
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(GreywireSurface2)
+            .padding(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(GreywireCopper)
+                .clickable(enabled = !failed && !paused) { if (player.isPlaying) player.pause() else player.play() }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = if (isPlaying) "Pause" else "Listen"
+                }
+                .testTag("preview-play-button"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = null, tint = GreywireBg)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            if (failed) "Can't play this file here" else "${formatClock((position / 1000).toInt())} / ${if (duration > 0) formatClock((duration / 1000).toInt()) else "--:--"}",
+            style = MonoSmallStyle,
+            color = if (failed) MaterialTheme.colorScheme.error else GreywireMuted,
+            modifier = Modifier.testTag("preview-time")
+        )
+    }
+}
+
+/** Shown after the microphone was refused. */
+@Composable
+private fun MicRefusedNotice(onOpenSettings: () -> Unit) {
+    Column(modifier = Modifier.testTag("mic-permission-message")) {
+        Text(
+            "Recording needs the microphone. If Android doesn't ask again, allow it in the app's settings under Permissions.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        Spacer(Modifier.height(8.dp))
+        GreywireGhostButton(onClick = onOpenSettings, modifier = Modifier.testTag("mic-settings-button")) {
+            Text("Open settings", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

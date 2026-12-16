@@ -356,21 +356,24 @@ fun SessionsScreen(
         // Held by the tab's back stack entry, not the composition, so the form
         // (and its picked file) is still there after the paywall
         val uploadViewModel = viewModel(key = "upload-${uiState.uploadFormKey}") {
-            SessionUploadViewModel(repository, bandsRepository, context.cacheDir)
+            SessionUploadViewModel(repository, bandsRepository, context.applicationContext)
         }
         val isUploading = uploadViewModel.uiState.collectAsState().value.isUploading
         val cancelUpload = {
             uploadViewModel.discard()
             viewModel.closeUpload(uploaded = false)
         }
+        // A recording made in the form would be lost, so that asks first
+        val requestClose = { if (uploadViewModel.requestClose()) cancelUpload() }
         // Leaving mid-upload would lose the result, so Back waits for it
-        BackHandler { if (!isUploading) cancelUpload() }
+        BackHandler { if (!isUploading) requestClose() }
         SessionUploadScreen(
             uploadViewModel,
-            onBack = cancelUpload,
+            onBack = requestClose,
             onUploaded = { viewModel.closeUpload(uploaded = true) },
             onShowPaywall = onShowPaywall,
-            onSessionExpired = viewModel::onSessionExpired
+            onSessionExpired = viewModel::onSessionExpired,
+            onDiscardConfirmed = cancelUpload
         )
     } else if (uiState.isLyricLabOpen) {
         // Held by the tab's back stack entry, so Lyric Lab keeps its lists and section

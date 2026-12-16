@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.network
 
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -152,6 +153,22 @@ data class Instrument(val id: Int, val name: String)
 
 data class InstrumentsResponse(val instruments: List<Instrument> = emptyList())
 
+/**
+ * The user's recording settings (`GET /api/user/audio-defaults`), set on the
+ * web's Sessions page. With no saved row the backend sends these defaults:
+ * no voice processing (best for instruments), 256 kbps, peaks raised to 0.9.
+ */
+data class AudioDefaults(
+    @SerializedName("echo_cancellation") @JsonAdapter(LenientBooleanAdapter::class)
+    val echoCancellation: Boolean = false,
+    @SerializedName("noise_suppression") @JsonAdapter(LenientBooleanAdapter::class)
+    val noiseSuppression: Boolean = false,
+    @SerializedName("auto_gain_control") @JsonAdapter(LenientBooleanAdapter::class)
+    val autoGainControl: Boolean = false,
+    @SerializedName("recording_normalization") val recordingNormalization: Float? = 0.9f,
+    val bitrate: Int? = 256000
+)
+
 interface SessionsApiService {
 
     /**
@@ -203,6 +220,9 @@ interface SessionsApiService {
     /** The instrument list (public), for the upload form. */
     @GET("api/instruments")
     suspend fun getInstruments(@Header("Authorization") token: String): Response<InstrumentsResponse>
+
+    @GET("api/user/audio-defaults")
+    suspend fun getAudioDefaults(@Header("Authorization") token: String): Response<AudioDefaults>
 
     /** The user's own sessions. */
     @GET("api/sessions")

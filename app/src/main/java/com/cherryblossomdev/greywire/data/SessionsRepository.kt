@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.data
 
+import com.cherryblossomdev.greywire.network.AudioDefaults
 import com.cherryblossomdev.greywire.network.BandsResponse
 import com.cherryblossomdev.greywire.network.InstrumentsResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
@@ -59,6 +60,10 @@ class SessionsRepository(
 
     suspend fun getInstruments(): AuthResult<InstrumentsResponse> =
         authedCall(tokenManager, "Couldn't load instruments") { api.getInstruments(it) }
+
+    /** The recording settings saved on the web (voice processing, bitrate, normalization). */
+    suspend fun getAudioDefaults(): AuthResult<AudioDefaults> =
+        authedCall(tokenManager, "Couldn't load your recording settings") { api.getAudioDefaults(it) }
 
     /**
      * Uploads [file] as a new session. [sessionType] is "band" or "individual";
