@@ -15,9 +15,13 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-16)
+## Where we left off (updated 2026-12-17)
 
-**Stopped 2026-12-16. Next session: 5.1 push notifications on Android** (Dallas chose it; started looking, then paused before any changes). Today: 2.3 recording done on Android (`4fe8b20`); Greywire members may create chat rooms (Breakroom `b32327b`); accounts stay shared, and Prosaurus's EULA and Privacy Policy now say so (Breakroom `15e7652`, Android `f887690`, iPhone `54947d0`); both deployed to production. No open questions for Dallas. Everything committed and pushed; test backend and frontend containers stopped, emulator closed, Docker Desktop quit.
+**Stopped 2026-12-17. Next on the PC: 5.1 push notifications, the Android app**, once Dallas has added `com.cherryblossomdev.greywire` to the `prosaurus-df10c` Firebase project and put its `google-services.json` in `app/` (see the 5.1 notes below). Dallas is switching to the Mac to fix things in the iPhone app. Today: the 5.1 backend, in two commits (Breakroom `9bf60b6` push tokens per app, migration 099; `20113f9` session comments notify the uploader and the person replied to), applied to `breakroom_test` and tested with Firebase stubbed; **not deployed** (run 099 on production, then the backend). No open questions for Dallas. Everything committed and pushed; test backend container stopped, Docker Desktop quit (the emulator wasn't used).
+
+**For iPhone (5.1, 2026-12-17):** when iOS registers its push token (`POST /api/auth/fcm-token`), it must send `X-Site: greywire`, or the token is stored as a Prosaurus one and gets Prosaurus's notifications instead. The payload types it will receive: `chat_message` (`roomId`, `roomType`: `dm` or not), `chat_mention`, `friend_request`, `band_invite`, `shortlist_comment` and `session_comment` (`sessionId`, `reply`).
+
+**Stopped 2026-12-16.** Today: 2.3 recording done on Android (`4fe8b20`); Greywire members may create chat rooms (Breakroom `b32327b`); accounts stay shared, and Prosaurus's EULA and Privacy Policy now say so (Breakroom `15e7652`, Android `f887690`, iPhone `54947d0`); both deployed to production. No open questions for Dallas. Everything committed and pushed; test backend and frontend containers stopped, emulator closed, Docker Desktop quit.
 
 **5.1 push notifications:**
 - **Firebase (Dallas):** the backend sends with the `prosaurus-df10c` project's service account, and only the Prosaurus app (`com.cherryblossomdev.breakroom`) is registered there. Add an Android app `com.cherryblossomdev.greywire` to the same project in the Firebase console and download its `google-services.json` into `app/` (no Firebase CLI on this PC). Same project, so the backend can send to it with no new credentials.
