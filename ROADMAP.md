@@ -22,7 +22,7 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 **5.1 push notifications:**
 - **Firebase (Dallas):** the backend sends with the `prosaurus-df10c` project's service account, and only the Prosaurus app (`com.cherryblossomdev.breakroom`) is registered there. Add an Android app `com.cherryblossomdev.greywire` to the same project in the Firebase console and download its `google-services.json` into `app/` (no Firebase CLI on this PC). Same project, so the backend can send to it with no new credentials.
 - **Backend: done 2026-12-17 (Breakroom `9bf60b6`), not deployed.** Migration 099 adds `user_fcm_tokens.app` (existing tokens are Prosaurus), set from `req.site` (X-Site) in `POST /api/auth/fcm-token`. `sendToUsers(ids, payload, { site, setting })` in `utilities/fcm.js`: room messages and mentions go to the room's site (`chatPushOptions`; DMs to both), band invites to the band's, session comments to the session's, blog comments to Prosaurus, friend requests to both. Every push now honours `notifications_enabled`, chat pushes `notify_chat_messages` too. Titles: DMs show the sender, the fallback on Greywire is "Greywire Studio", `shortlist_comment` got a title. Applied 099 to `breakroom_test`; checked the routing with firebase-admin stubbed in the test container (each case sent to the right app's tokens, settings respected). Deploy: run 099 on production, then the backend. The Android app must send `X-Site: greywire` on the token call (it already does on every call).
-- **Open question for Dallas:** session comments only push to band members who have the session on a shortlist (as on Prosaurus). On Greywire, should the session's uploader (and parent commenter, for a reply) get one too?
+- **Session comments (decided 2026-12-17, Breakroom `20113f9`):** on Greywire a comment also notifies the session's uploader, and a reply the author of the comment it answers: push type `session_comment` with `sessionId` and `reply` ("New Comment" or "New Reply"), following "Comments on your content" (`notify_blog_comments`). Nobody gets two; shortlist band members keep `shortlist_comment`. Prosaurus unchanged. Tested on the test backend with Firebase stubbed (comment, reply, reply to yourself, your own session, setting off). The Android tap handler should open the session for both types.
 - **Android:** copy `../Android`'s setup (google-services plugin 4.4.4, `firebase-bom` 32.7.4 + `firebase-messaging`, `BreakroomFirebaseMessagingService`): register the token after login and on launch (`POST /api/auth/fcm-token`), remove it on sign out (`DELETE`), ask for `POST_NOTIFICATIONS` on Android 13+, a default channel and a monochrome Greywire icon in the manifest's FCM meta-data, show messages while in the foreground, and open the room, Friends, Bands or the session when a notification is tapped.
 
 
@@ -257,7 +257,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
-| 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, not deployed) | n/a | todo | todo |
+| 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, `20113f9`, not deployed) | n/a | todo | todo |
 | 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | todo | todo |
 | 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | todo | todo |
 | 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | todo | n/a |
@@ -285,6 +285,7 @@ Notes:
 Newest first. One line per finished step, with the commit.
 
 - 2026-12-17: 5.1 backend: push notifications per app (Breakroom `9bf60b6`, migration 099). Applied to `breakroom_test` and checked with Firebase stubbed; not deployed.
+- 2026-12-17: 5.1 backend: on Greywire, session comments notify the uploader and the person replied to (Breakroom `20113f9`). Tested with Firebase stubbed; not deployed.
 
 - 2026-12-16: 2.3 Android: record a session on the Upload form (`SessionRecorder`, `RecordingService`). Tried on the emulator against the test backend (see Where we left off).
 
