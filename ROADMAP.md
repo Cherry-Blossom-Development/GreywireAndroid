@@ -19,10 +19,10 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Stopped 2026-12-16. Next session: 5.1 push notifications on Android** (Dallas chose it; started looking, then paused before any changes). Today: 2.3 recording done on Android (`4fe8b20`); Greywire members may create chat rooms (Breakroom `b32327b`); accounts stay shared, and Prosaurus's EULA and Privacy Policy now say so (Breakroom `15e7652`, Android `f887690`, iPhone `54947d0`); both deployed to production. No open questions for Dallas. Everything committed and pushed; test backend and frontend containers stopped, emulator closed, Docker Desktop quit.
 
-**5.1 push notifications, findings so far (nothing changed yet):**
+**5.1 push notifications:**
 - **Firebase (Dallas):** the backend sends with the `prosaurus-df10c` project's service account, and only the Prosaurus app (`com.cherryblossomdev.breakroom`) is registered there. Add an Android app `com.cherryblossomdev.greywire` to the same project in the Firebase console and download its `google-services.json` into `app/` (no Firebase CLI on this PC). Same project, so the backend can send to it with no new credentials.
-- **Backend (Breakroom):** `user_fcm_tokens` has no app or site column, and `sendToUsers` (`utilities/fcm.js`) sends to every device the user has, so a Greywire chat message would also ping the Prosaurus app and vice versa, and the default title is "Breakroom". Plan: a migration adding `app ENUM('prosaurus','greywire')`, set from `req.site` in `POST /api/auth/fcm-token`; a `site` option on `sendToUsers`, used for room messages and mentions (the room's site; DMs go to both), band invites (the band's site), session comments (the session's site) and blog comments (Prosaurus); friend requests go to both; titles per app ("Greywire Studio").
-- **Send sites:** `routes/chat.js` (~409), `utilities/socket.js` (mentions ~326, messages ~355), `routes/bands.js` (~447), `routes/friends.js` (~201), `routes/sessions.js` (~516), `routes/comments.js` (~260). Friend requests and comments already check `user_settings`; check chat too.
+- **Backend: done 2026-12-17 (Breakroom `9bf60b6`), not deployed.** Migration 099 adds `user_fcm_tokens.app` (existing tokens are Prosaurus), set from `req.site` (X-Site) in `POST /api/auth/fcm-token`. `sendToUsers(ids, payload, { site, setting })` in `utilities/fcm.js`: room messages and mentions go to the room's site (`chatPushOptions`; DMs to both), band invites to the band's, session comments to the session's, blog comments to Prosaurus, friend requests to both. Every push now honours `notifications_enabled`, chat pushes `notify_chat_messages` too. Titles: DMs show the sender, the fallback on Greywire is "Greywire Studio", `shortlist_comment` got a title. Applied 099 to `breakroom_test`; checked the routing with firebase-admin stubbed in the test container (each case sent to the right app's tokens, settings respected). Deploy: run 099 on production, then the backend. The Android app must send `X-Site: greywire` on the token call (it already does on every call).
+- **Open question for Dallas:** session comments only push to band members who have the session on a shortlist (as on Prosaurus). On Greywire, should the session's uploader (and parent commenter, for a reply) get one too?
 - **Android:** copy `../Android`'s setup (google-services plugin 4.4.4, `firebase-bom` 32.7.4 + `firebase-messaging`, `BreakroomFirebaseMessagingService`): register the token after login and on launch (`POST /api/auth/fcm-token`), remove it on sign out (`DELETE`), ask for `POST_NOTIFICATIONS` on Android 13+, a default channel and a monochrome Greywire icon in the manifest's FCM meta-data, show messages while in the foreground, and open the room, Friends, Bands or the session when a notification is tapped.
 
 
@@ -257,7 +257,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
-| 5.1 Push notifications (chat, friend requests, band invites) | done (Prosaurus FCM) | n/a | todo | todo |
+| 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, not deployed) | n/a | todo | todo |
 | 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | todo | todo |
 | 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | todo | todo |
 | 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | todo | n/a |
@@ -283,6 +283,8 @@ Notes:
 - 2026-12-10: 3.2 Android: band page setup (`BandPageScreen.kt`, band page endpoints in `BandsApiService`). Tested on the emulator against the test backend (see Where we left off); test bands, recordings and the taken URL deleted afterwards.
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
+
+- 2026-12-17: 5.1 backend: push notifications per app (Breakroom `9bf60b6`, migration 099). Applied to `breakroom_test` and checked with Firebase stubbed; not deployed.
 
 - 2026-12-16: 2.3 Android: record a session on the Upload form (`SessionRecorder`, `RecordingService`). Tried on the emulator against the test backend (see Where we left off).
 
