@@ -15,7 +15,13 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-17)
+## Where we left off (updated 2026-12-18)
+
+**2026-12-18 (in progress):** deployed the 5.1 backend (morning). **Push notifications are broken in production for Prosaurus too:** the Firebase key the backend uses (`FIREBASE_SERVICE_ACCOUNT_JSON`, project `prosaurus-df10c`, key id starting `24648ac2`; `backend/firebase-service-account.json` is the same key) is refused by Google ("Invalid JWT Signature"), checked from the server, so it was most likely deleted or revoked. Fixing it, and adding the Greywire Android app, needs the Google account that owns `prosaurus-df10c`; the account in this PC's Chrome only has a project `prosaurus-78531` (named "Prosaurus"). Searched Breakroom, Android, iPhone and BreakTest: everything uses `prosaurus-df10c` (push sending, the Prosaurus apps' `google-services.json` and `GoogleService-Info.plist`, and the Google Play service account for purchase checks); `prosaurus-78531` appears nowhere, so its purpose is unknown. Dallas will look into it later; push notifications are on hold until then.
+
+**0.3 analytics done (2026-12-18, decided with Dallas: a site column):** migration 100 adds `site` to `analytics_visits`, `analytics_logins` and `analytics_feature_usage` (from `req.site`); `/api/analytics/summary`, `/daily` and `/features` take `?site=prosaurus|greywire` (sign-ups by `users.signup_site`); the web's Marketing page has a Site picker on Basic Stats and Feature Usage. Found and fixed: on Greywire the access gate refused anonymous `/api/analytics/visit`, `/feature` and `/marketing-pageview`, so the Greywire website's logged-out visits were never recorded (Breakroom `7906b41`, page `aa56bc0`). Android records a visit per process and Sessions, Chat, Friends, Lyric Lab and band pages once each (`a45fabf`). Tested: migration 100 on `breakroom_test`, events per site with curl and the filtered reports (a temporary `marketing_access` permission for testadmin, removed afterwards), the web build, and the app on the emulator (one visit, each feature once). The Marketing page itself wasn't viewed: the test frontend's pages didn't render on localhost:5174. **Not deployed:** run 100 on production, then the backend and the frontend.
+
+**For iPhone (0.3, 2026-12-18):** record analytics as Android does: `POST /api/analytics/visit` once per launch and `/feature` once per feature (`sessions`, `chat`, `friends`, `lyrics`, `band_pages`), with `{ visitorId }` (a random id kept on the device), the token when signed in, and `X-Site: greywire` (already on every request).
 
 **Stopped 2026-12-17. Next on the PC: 5.1 push notifications, the Android app**, once Dallas has added `com.cherryblossomdev.greywire` to the `prosaurus-df10c` Firebase project and put its `google-services.json` in `app/` (see the 5.1 notes below). Dallas is switching to the Mac to fix things in the iPhone app. Today: the 5.1 backend, in two commits (Breakroom `9bf60b6` push tokens per app, migration 099; `20113f9` session comments notify the uploader and the person replied to), applied to `breakroom_test` and tested with Firebase stubbed. **Deployed 2026-12-18** (see the 5.1 notes). No open questions for Dallas. Everything committed and pushed; test backend container stopped, Docker Desktop quit (the emulator wasn't used).
 
@@ -170,7 +176,7 @@ The backend serves both sites and works out the site from the `X-Site` header (n
 |------|---------|-----|---------|--------|
 | 0.1 Send `X-Site: greywire` on every request | done | n/a (host) | done | ? |
 | 0.2 Handle 403 `GREYWIRE_MEMBERSHIP_REQUIRED` (send to claim); goes away with 1.6 | done | done | n/a | n/a |
-| 0.3 `greywire-android` / `greywire-ios` platform values for analytics | todo | n/a | todo | todo |
+| 0.3 Analytics: tell Greywire apart from Prosaurus (a site column, decided 2026-12-18, instead of new platform values) | done (`7906b41`, not deployed) | done (`aa56bc0`, Site picker; not deployed) | done (`a45fabf`) | todo |
 
 ## Phase 1: Account basics (needed before launch)
 
@@ -287,6 +293,8 @@ Notes:
 - 2026-12-10: 3.2 Android: band page setup (`BandPageScreen.kt`, band page endpoints in `BandsApiService`). Tested on the emulator against the test backend (see Where we left off); test bands, recordings and the taken URL deleted afterwards.
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
+
+- 2026-12-18: 0.3 analytics by site: backend (Breakroom `7906b41`, migration 100), web Site picker (`aa56bc0`), Android visits and feature use (`a45fabf`). Tested on the test backend and the emulator; not deployed.
 
 - 2026-12-18: Deployed 5.1 backend to production: migration 099, backend from Breakroom `20113f9`; rollback image `rollback-20261218`.
 
