@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.cherryblossomdev.greywire.data.AnalyticsRepository
+import com.cherryblossomdev.greywire.data.LocalAnalytics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,8 +226,10 @@ internal fun LyricLabScreen(
     onSessionExpired: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val analytics = LocalAnalytics.current
 
     LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(Unit) { analytics?.recordFeature(AnalyticsRepository.LYRICS) }
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }

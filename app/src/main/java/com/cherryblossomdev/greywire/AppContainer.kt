@@ -1,6 +1,7 @@
 package com.cherryblossomdev.greywire
 
 import android.content.Context
+import com.cherryblossomdev.greywire.data.AnalyticsRepository
 import com.cherryblossomdev.greywire.data.AuthRepository
 import com.cherryblossomdev.greywire.data.BandsRepository
 import com.cherryblossomdev.greywire.data.BillingRepository
@@ -36,5 +37,6 @@ class AppContainer(context: Context) {
     val friendsRepository by lazy { FriendsRepository(RetrofitClient.friendsApiService, tokenManager) }
     val moderationRepository by lazy { ModerationRepository(RetrofitClient.moderationApiService, tokenManager) }
     val settingsRepository by lazy { SettingsRepository(RetrofitClient.settingsApiService, tokenManager) }
+    val analyticsRepository by lazy { AnalyticsRepository(RetrofitClient.analyticsApiService, tokenManager) }
     val profileRepository by lazy { ProfileRepository(RetrofitClient.profileApiService, RetrofitClient.profileUploadApiService, tokenManager) }
 }

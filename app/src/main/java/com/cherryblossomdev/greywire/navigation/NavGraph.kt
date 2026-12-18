@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.cherryblossomdev.greywire.data.AnalyticsRepository
+import com.cherryblossomdev.greywire.data.LocalAnalytics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -165,6 +168,20 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
         if (currentTab != null) chatBadge.start()
     }
 
+    // Analytics: one visit per app process, signed in or not, and the tabs that
+    // are features of their own (Lyric Lab and band pages record themselves)
+    LaunchedEffect(Unit) { deps.analyticsRepository.recordVisit() }
+    LaunchedEffect(currentTab) {
+        val feature = when (currentTab) {
+            GreywireTab.Sessions -> AnalyticsRepository.SESSIONS
+            GreywireTab.Chat -> AnalyticsRepository.CHAT
+            GreywireTab.Friends -> AnalyticsRepository.FRIENDS
+            else -> null
+        }
+        if (feature != null) deps.analyticsRepository.recordFeature(feature)
+    }
+
+    CompositionLocalProvider(LocalAnalytics provides deps.analyticsRepository) {
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
@@ -426,5 +443,6 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
                 PrivacyPolicyScreen(onBack = { navController.popBackStack() })
             }
         }
+    }
     }
 }

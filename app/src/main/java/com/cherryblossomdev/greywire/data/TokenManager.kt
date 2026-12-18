@@ -25,6 +25,16 @@ class TokenManager(private val context: Context) {
         const val PREFS_NAME = "greywire_secure_prefs"
         private const val KEY_JWT_TOKEN = "jwt_token"
         private const val KEY_USERNAME = "username"
+        private const val KEY_VISITOR_ID = "visitor_id"
+    }
+
+    // A random id for analytics (AnalyticsRepository), as the Prosaurus app and
+    // the website keep one. Not a hardware id, and kept through sign out.
+    fun getOrCreateVisitorId(): String {
+        sharedPreferences.getString(KEY_VISITOR_ID, null)?.let { return it }
+        val id = java.util.UUID.randomUUID().toString()
+        sharedPreferences.edit().putString(KEY_VISITOR_ID, id).apply()
+        return id
     }
 
     fun saveToken(token: String) {

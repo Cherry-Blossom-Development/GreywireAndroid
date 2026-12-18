@@ -29,9 +29,9 @@ object RetrofitClient {
         response
     }
 
-    // Tags every request for the backend's analytics. The backend only accepts
-    // web / android / ios (backend/utilities/platform.js), so Greywire shows up
-    // as "android" alongside Prosaurus for now.
+    // Tags every request for the backend's analytics: the platform (web /
+    // android / ios, backend/utilities/platform.js), and through X-Site the
+    // site, so the analytics count this app as Greywire, not Prosaurus.
     //
     // X-Site tells the backend this is the Greywire community, not Prosaurus
     // (backend/utilities/site.js). It decides which site's rooms, sessions and
@@ -108,6 +108,8 @@ object RetrofitClient {
 
     val friendsApiService: FriendsApiService = retrofit.create(FriendsApiService::class.java)
     val moderationApiService: ModerationApiService = retrofit.create(ModerationApiService::class.java)
+
+    val analyticsApiService: AnalyticsApiService = retrofit.create(AnalyticsApiService::class.java)
 
     val chatApiService: ChatApiService = retrofit.create(ChatApiService::class.java)
 

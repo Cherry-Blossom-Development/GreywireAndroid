@@ -46,6 +46,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.cherryblossomdev.greywire.data.AnalyticsRepository
+import com.cherryblossomdev.greywire.data.LocalAnalytics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -464,6 +466,8 @@ internal fun BandPageScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     LaunchedEffect(uiState.sessionExpired) { if (uiState.sessionExpired) onSessionExpired() }
+    val analytics = LocalAnalytics.current
+    LaunchedEffect(Unit) { analytics?.recordFeature(AnalyticsRepository.BAND_PAGES) }
 
     // The URL, story and color save only with Save, so ask before leaving them
     var confirmDiscard by remember { mutableStateOf(false) }
