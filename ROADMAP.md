@@ -15,7 +15,11 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-18)
+## Where we left off (updated 2026-12-19)
+
+**2026-12-19: 4.3 pedal catalog done on backend, web and Android, not deployed.** Breakroom `0e50c9b` (migration 101 and the routes) and `229e918` (a Pedal Catalog section on the web's Greywire admin page: add, edit, reorder with arrows, show or hide, delete); Android `50eba19` (Home from the catalog, the four upcoming pedals' illustrations). Tested: migration 101 on `breakroom_test`; every route with curl (validation, a taken slug, hidden entries left out, reorder, delete, 403 for a non-admin; testadmin was given `admin_access` for the test, removed afterwards); the web build; and the app on the emulator (the seeded catalog, then with a status changed, a pedal hidden and an unknown slug added, which showed the placeholder; all put back afterwards). **Not checked on screen: the web admin section**, because Chrome refused the test site's self-signed certificate and the Vite dev server on :5174 proxies to the wrong backend name. **Deploy** (when Dallas says yes): migration 101 on `breakroom`, then the backend and the frontend.
+
+**For iPhone (4.3, 2026-12-19):** load Home's pedals from `GET /api/greywire/catalog` (`{ pedals: [{ id, slug, name, type, blurb, status, tier }] }`): `main` as cards, `upcoming` as a "Next in the series" row; bundle the four new illustrations (the website's `img/tap-changer.svg`, `three-phase.svg`, `rolling-blackout.svg`, `double-circuit.svg`) and pick by slug, with a placeholder for an unknown slug; keep a built-in copy for when the call fails.
 
 **Stopped 2026-12-18. Next session: pick what's next** (push notifications wait for Dallas to find the Google account that owns `prosaurus-df10c`; the other open Android steps are 4.3 pedal catalog, 4.5 pedal docs, 5.2 release key, 1.11 in-app purchase, 4.6 Switchyard). Today: deployed the 5.1 backend (morning) and 0.3 analytics by site (afternoon). No other open questions for Dallas. Everything committed and pushed; test backend stopped, emulator closed, Docker Desktop quit. **Push notifications are broken in production for Prosaurus too:** the Firebase key the backend uses (`FIREBASE_SERVICE_ACCOUNT_JSON`, project `prosaurus-df10c`, key id starting `24648ac2`; `backend/firebase-service-account.json` is the same key) is refused by Google ("Invalid JWT Signature"), checked from the server, so it was most likely deleted or revoked. Fixing it, and adding the Greywire Android app, needs the Google account that owns `prosaurus-df10c`; the account in this PC's Chrome only has a project `prosaurus-78531` (named "Prosaurus"). Searched Breakroom, Android, iPhone and BreakTest: everything uses `prosaurus-df10c` (push sending, the Prosaurus apps' `google-services.json` and `GoogleService-Info.plist`, and the Google Play service account for purchase checks); `prosaurus-78531` appears nowhere, so its purpose is unknown. Dallas will look into it later; push notifications are on hold until then.
 
@@ -256,7 +260,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 |------|---------|-----|---------|--------|
 | 4.1 My Pedals: claimed pedals with serial, model, claim date | done | ? | done | done |
 | 4.2 Pedal transfer request (sold or gifted pedal; described in the EULA) | done | done | done | todo |
-| 4.3 Pedal catalog from the backend (replaces hard-coded Home cards) | todo | todo | todo | todo |
+| 4.3 Pedal catalog from the backend (replaces hard-coded Home cards) | done (`0e50c9b`, not deployed) | done (admin, `229e918`, not deployed) | done (`50eba19`) | todo |
 | 4.4 Pedal illustrations (port the website's SVGs) | n/a | n/a | done | done |
 | 4.5 Pedal docs and support: manuals, power/wiring, warranty, contact | ? | ? | todo | todo |
 | 4.6 Switchyard: setlists and sounds stored on the pedal | todo | todo | todo | todo |
@@ -278,7 +282,8 @@ Notes:
 - **5.4**: `BreakTest/database/seed-data.sql` now has two unclaimed test pedals (`00000000000000A1`, `00000000000000A2`, Flashover) for testing the claim flow. Still needed: a user who is already a member when the tests start (a grant or a claimed pedal). Until then, Home's "Member" state has only been checked in code, not on screen.
 - **5.4**: `seed-data.sql` has only the Prosaurus email templates, so in tests a Greywire request falls back to them (the reset email says Breakroom and links to local.prosaurus.com). Add the Greywire `signup_verification` and `password_reset` templates (Breakroom migration 091) to the seed.
 - **5.5**: the test tags are listed in `CLAUDE.md`. Use `mobile: clearApp` with appId `com.cherryblossomdev.greywire` between tests.
-- **4.3 / 4.4**: the Flashover and Switchyard cards on Home are hard-coded text copied from the website. The website's pedal SVGs are in `../GreywireStudio-Website/img/`.
+- **4.3** (done 2026-12-19 on backend, web and Android; decided with Dallas that day: illustrations bundled and picked by slug, editing on the web's Greywire admin page, all six pedals with a tier, the web community doesn't show the catalog): migration 101 `greywire_catalog` (slug, name, type, blurb, status, tier `main`/`upcoming`, sort_order, visible), seeded with Flashover and Switchyard (main) and Tap Changer, Three Phase, Rolling Blackout, Double Circuit (upcoming, "Planned"), worded as on the website. `GET /api/greywire/catalog` (public, visible ones in order); `/api/admin/greywire/catalog` GET/POST, `PATCH /:id`, `PUT /order` (`{ ids }`, every entry once), `DELETE /:id`. The static greywirestudio.com site isn't changed and still has its own copy of the text. Not linked to `greywire_pedals.model` (free text).
+- **4.4**: the website's pedal SVGs are in `../GreywireStudio-Website/img/`; all six are bundled in the Android app as PNGs.
 
 ## Log
 
@@ -293,6 +298,8 @@ Notes:
 - 2026-12-10: 3.2 Android: band page setup (`BandPageScreen.kt`, band page endpoints in `BandsApiService`). Tested on the emulator against the test backend (see Where we left off); test bands, recordings and the taken URL deleted afterwards.
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
+
+- 2026-12-19: 4.3 pedal catalog: backend (Breakroom `0e50c9b`, migration 101), web admin (`229e918`), Android Home (`50eba19`). Tested on the test backend and the emulator; not deployed.
 
 - 2026-12-18: 0.3 analytics by site: backend (Breakroom `7906b41`, migration 100), web Site picker (`aa56bc0`), Android visits and feature use (`a45fabf`). Tested on the test backend and the emulator; not deployed.
 - 2026-12-18: Deployed 0.3 to production: migration 100, backend and frontend from Breakroom `aa56bc0`; rollback image `rollback-20261218b`.
