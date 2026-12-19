@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.data
 
+import com.cherryblossomdev.greywire.network.CatalogResponse
 import com.cherryblossomdev.greywire.network.ClaimPedalRequest
 import com.cherryblossomdev.greywire.network.ClaimPedalResponse
 import com.cherryblossomdev.greywire.network.GreywireApiService
@@ -22,6 +23,10 @@ class GreywireRepository(
     private val api: GreywireApiService,
     private val tokenManager: TokenManager
 ) {
+
+    /** The Linework pedals for Home, in order (hidden ones are left out by the backend). */
+    suspend fun getCatalog(): AuthResult<CatalogResponse> =
+        authedCall(tokenManager, "Couldn't load the pedals") { api.getCatalog(it) }
 
     suspend fun getMembership(): AuthResult<MembershipResponse> =
         authedCall(tokenManager, "Couldn't load your membership") { api.getMembership(it) }

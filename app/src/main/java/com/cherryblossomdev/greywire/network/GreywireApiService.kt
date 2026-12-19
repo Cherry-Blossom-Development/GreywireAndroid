@@ -26,6 +26,25 @@ data class MembershipResponse(
     val transfersWaiting: Int = 0
 )
 
+/**
+ * A pedal in the Linework catalog (GET /api/greywire/catalog, migration 101),
+ * as Home shows it. The app bundles the illustrations and picks one by [slug].
+ */
+data class CatalogPedal(
+    val id: Int,
+    val slug: String,
+    val name: String,
+    val type: String,
+    val blurb: String = "",
+    val status: String = "",
+    /** "main" (a card each) or "upcoming" (the "Next in the series" row) */
+    val tier: String = "upcoming"
+) {
+    val isMain: Boolean get() = tier == "main"
+}
+
+data class CatalogResponse(val pedals: List<CatalogPedal> = emptyList())
+
 data class ClaimPedalRequest(val serial: String)
 
 // 201 for a new claim, 200 when the pedal is already yours. Errors carry `message`,
@@ -73,6 +92,10 @@ data class TransferResult(
 )
 
 interface GreywireApiService {
+
+    /** Public: the backend doesn't need the token, but it does no harm. */
+    @GET("api/greywire/catalog")
+    suspend fun getCatalog(@Header("Authorization") token: String): Response<CatalogResponse>
 
     @GET("api/greywire/membership")
     suspend fun getMembership(@Header("Authorization") token: String): Response<MembershipResponse>
