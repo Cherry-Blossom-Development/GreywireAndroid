@@ -28,3 +28,9 @@
 -keep class com.cherryblossomdev.greywire.network.** { *; }
 
 -dontwarn com.google.errorprone.annotations.**
+
+# ML Kit (the QR code scanner on the claim screen) creates its component
+# registrars by reflection through their no-argument constructors, which R8
+# otherwise removes: GmsBarcodeScanning.getClient() then crashes with an NPE
+# in release builds only. Found with assembleReleaseTest (2026-12-20).
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
