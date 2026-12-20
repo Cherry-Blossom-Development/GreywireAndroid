@@ -15,7 +15,11 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-19)
+## Where we left off (updated 2026-12-20)
+
+**2026-12-20: 5.2 release signing, the build side done** (`ffd2e7e`, `29854d9`): `RELEASE.md`, the `releaseTest` build type, and a fix for a release-only crash (Scan QR code). Tried the minified build on the emulator against the test backend (login, EULA step, every tab, My Pedals, Lyric Lab, a room and a DM with messages, the upload form, Edit profile, Settings): no crashes. Not tried: session playback (testuser has no sessions). **Waiting on Dallas:** create `greywire-upload.jks` and `keystore.properties` (RELEASE.md steps 1 to 3), then a signed `bundleRelease` can be built and its certificate checked.
+
+**2026-12-20: security fix deployed** (Dallas said yes): the backend's login route logged every request body, plain-text password included, to the container log (Breakroom `5f832bd` removes it). Deployed the backend image from `5f832bd` (rollback image `rollback-20261220`). The production container then running (started 2026-12-19) had no logged bodies, and recreating a container deletes the old one's log, so no older logs were left on the server; nothing else stores them. Checked: a login attempt isn't logged, `/api/auth/me` answers 401.
 
 **Stopped 2026-12-19. Next session: 5.2 release signing key** (recommended, as the first step toward a store release; 1.11 and 5.3 come after it), with 5.4 test seed data as a small side job. Other open steps: 4.5 pedal docs (needs Dallas's text; could hang off each catalog pedal), 1.11 in-app purchase (after 5.2; purchase checks also use the `prosaurus-df10c` service account), iPhone catch-up on the Mac. Still blocked: 5.1 push notifications (waiting on the Google account that owns `prosaurus-df10c`) and 4.6 Switchyard (hardware). Today: 4.3 pedal catalog built and deployed (below). Still to do by hand: look at the web admin's Pedal Catalog section on screen (the Greywire admin page). No other open questions for Dallas. Everything committed and pushed; test backend, frontend and nginx containers stopped, emulator closed, Docker Desktop quit.
 
@@ -302,6 +306,8 @@ Notes:
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
 
+- 2026-12-20: Deployed Breakroom `5f832bd` (the login route no longer logs passwords); rollback image `rollback-20261220`.
+- 2026-12-20: 5.2 Android: `releaseTest` build type and `RELEASE.md` (`29854d9`); release-only QR scanner crash fixed (`ffd2e7e`). The key itself is still to be created by Dallas.
 - 2026-12-19: Deployed 4.3 to production: migration 101, backend and frontend from Breakroom `229e918`; rollback image `rollback-20261219`.
 - 2026-12-19: 4.3 pedal catalog: backend (Breakroom `0e50c9b`, migration 101), web admin (`229e918`), Android Home (`50eba19`). Tested on the test backend and the emulator; not deployed.
 
