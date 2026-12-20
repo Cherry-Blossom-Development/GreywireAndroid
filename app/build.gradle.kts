@@ -5,8 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Release signing -- keystore.properties is never committed. Greywire will need
-// its own upload key before the first Play Store release.
+// Release signing -- keystore.properties and the keystore are never committed.
+// Greywire has its own upload key (not Prosaurus's); see RELEASE.md.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
@@ -65,6 +65,17 @@ android {
             )
             signingConfigs.findByName("release")?.let { signingConfig = it }
             buildConfigField("String", "BASE_URL", "\"https://www.prosaurus.com/\"")
+        }
+        // The release build (minified by R8) against the environment in active.properties,
+        // signed with the debug key so it installs anywhere: for checking that R8 hasn't
+        // broken anything (Gson models, Retrofit) before a release. Never uploaded.
+        // ./gradlew assembleReleaseTest
+        create("releaseTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            val testUrl = envProperties.getProperty("BASE_URL", "http://10.0.2.2:3001/")
+            buildConfigField("String", "BASE_URL", "\"$testUrl\"")
         }
     }
     compileOptions {

@@ -274,12 +274,13 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 | Step | Backend | Web | Android | iPhone |
 |------|---------|-----|---------|--------|
 | 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, `20113f9`, deployed 2026-12-18) | n/a | todo | todo |
-| 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | todo | todo |
+| 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | wip (build ready; key not created yet) | todo |
 | 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | todo | todo |
 | 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | todo | n/a |
 | 5.5 BreakTest E2E tests for the Greywire apps | n/a | n/a | todo | todo |
 
 Notes:
+- **5.2** (2026-12-20): the Gradle signing config was already there (it signs when `keystore.properties` exists). Added `RELEASE.md` (create the key, back it up, check, build the bundle) and the `releaseTest` build type (minified, debug-signed, test backend), which found a release-only crash: Scan QR code (fixed with a keep rule for ML Kit's component registrars). **Left for Dallas:** create the key and `keystore.properties` (RELEASE.md steps 1 to 3); then build a signed `bundleRelease` and check its certificate. For iPhone, signing is Xcode's (the Apple developer account), a separate step.
 - **5.1**: Firebase isn't set up (no `google-services.json`). Prosaurus registers its FCM token on login and removes it on logout; do the same.
 - **5.4**: `BreakTest/database/seed-data.sql` now has two unclaimed test pedals (`00000000000000A1`, `00000000000000A2`, Flashover) for testing the claim flow. Still needed: a user who is already a member when the tests start (a grant or a claimed pedal). Until then, Home's "Member" state has only been checked in code, not on screen.
 - **5.4**: `seed-data.sql` has only the Prosaurus email templates, so in tests a Greywire request falls back to them (the reset email says Breakroom and links to local.prosaurus.com). Add the Greywire `signup_verification` and `password_reset` templates (Breakroom migration 091) to the seed.

@@ -8,7 +8,7 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Release and infrastructure
 
-- **Release signing key.** Greywire needs its own upload keystore (don't reuse `breakroom-release.jks`). Release builds currently go unsigned unless `keystore.properties` exists.
+- **Release signing key.** The build is ready (`RELEASE.md`); Dallas still has to create `greywire-upload.jks` and `keystore.properties` (steps 1 to 3 there), then check a signed `bundleRelease`.
 - **Play Store listing**: text is drafted in `PLAY_STORE_LISTING.md` (from iOS's `APP_STORE_LISTING.md`). Still needed: the 512px icon, feature graphic, screenshots and the Data Safety form.
 - **Version bumps**: `versionCode` / `versionName` in `app/build.gradle.kts` (currently 1 / 0.1.0).
 

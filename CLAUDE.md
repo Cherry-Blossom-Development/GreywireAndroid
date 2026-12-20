@@ -99,7 +99,7 @@ cd "C:/Users/dalla/Repo/GreywireAndroid"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`local.properties` (the SDK path) is gitignored, so copy it from `../Android` on a new machine. Release signing is used only when a `keystore.properties` exists; Greywire needs its own upload key before the first Play Store release (don't reuse Prosaurus's).
+`local.properties` (the SDK path) is gitignored, so copy it from `../Android` on a new machine. Release signing is used only when a `keystore.properties` exists; Greywire has its own upload key (`greywire-upload.jks`, not Prosaurus's). **`RELEASE.md`** has the steps: creating the key, `keystore.properties`, checking the minified build and building the bundle. `assembleReleaseTest` builds the release (R8-minified) version signed with the debug key against `active.properties`' backend, for checking R8 hasn't broken anything; run it and click through before each release (`src/releaseTest` has the same cleartext exception for `10.0.2.2` as debug).
 
 ## Testing conventions
 
