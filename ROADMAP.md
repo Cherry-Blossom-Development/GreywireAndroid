@@ -15,7 +15,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-20)
+## Where we left off (updated 2026-12-21)
+
+**2026-12-21: 5.4 test seed data done in BreakTest** (`c4c6341`, `e034557`; see the 5.4 notes): a seeded Greywire member `testmember` / `TestPass123` (pedal `00000000000000B1`), the Greywire email templates, the pedal catalog and the instruments list, and `schema.sql` resynced from production. Tested on a throwaway local database. **Open question for Dallas:** reset the shared `breakroom_test` with `setup.ts` now (it wipes the current test data), or leave it for the next full test run.
 
 **Stopped 2026-12-20. Next session:** if Dallas has created the upload key and `keystore.properties` (RELEASE.md steps 1 to 3), build a signed `bundleRelease` and check its certificate (step 5), which finishes 5.2 on Android. Otherwise pick another step: 5.4 test seed data (a Greywire member in `breakroom_test`, the Greywire email templates), 4.5 pedal docs (needs Dallas's text), or iPhone catch-up on the Mac. Still blocked: 5.1 push (the `prosaurus-df10c` Google account), 1.11 in-app purchase (after 5.2 and a Play Console listing), 4.6 Switchyard (hardware). Also still open: look at the web admin's Pedal Catalog section on screen. Everything committed and pushed; test backend stopped, emulator closed, Docker Desktop quit.
 
@@ -282,14 +284,13 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 | 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, `20113f9`, deployed 2026-12-18) | n/a | todo | todo |
 | 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | wip (build ready; key not created yet) | todo |
 | 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | todo | todo |
-| 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | todo | n/a |
+| 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | done in the seed (BreakTest `e034557`); not yet applied to `breakroom_test` | n/a |
 | 5.5 BreakTest E2E tests for the Greywire apps | n/a | n/a | todo | todo |
 
 Notes:
 - **5.2** (2026-12-20): the Gradle signing config was already there (it signs when `keystore.properties` exists). Added `RELEASE.md` (create the key, back it up, check, build the bundle) and the `releaseTest` build type (minified, debug-signed, test backend), which found a release-only crash: Scan QR code (fixed with a keep rule for ML Kit's component registrars). **Left for Dallas:** create the key and `keystore.properties` (RELEASE.md steps 1 to 3); then build a signed `bundleRelease` and check its certificate. For iPhone, signing is Xcode's (the Apple developer account), a separate step.
 - **5.1**: Firebase isn't set up (no `google-services.json`). Prosaurus registers its FCM token on login and removes it on logout; do the same.
-- **5.4**: `BreakTest/database/seed-data.sql` now has two unclaimed test pedals (`00000000000000A1`, `00000000000000A2`, Flashover) for testing the claim flow. Still needed: a user who is already a member when the tests start (a grant or a claimed pedal). Until then, Home's "Member" state has only been checked in code, not on screen.
-- **5.4**: `seed-data.sql` has only the Prosaurus email templates, so in tests a Greywire request falls back to them (the reset email says Breakroom and links to local.prosaurus.com). Add the Greywire `signup_verification` and `password_reset` templates (Breakroom migration 091) to the seed.
+- **5.4** (done 2026-12-21, BreakTest `c4c6341` schema resync, `e034557` seed): `schema.sql` resynced from production (it stopped at October: no transfers, catalog or `greywire_joined_at`). The seed now has **`testmember` / `TestPass123`**, a Greywire user who owns the claimed pedal `00000000000000B1` (Flashover, built Oct 2026), with the EULA accepted and the Greywire default rooms; the Greywire `signup_verification`, `password_reset` and `alternate_email_verification` templates (migrations 091 and 093); the pedal catalog (101); and the instruments list (004, 094), which a database built from the schema had empty. Also in `TEST_USERS.member` (`setup.ts`) and `TestUsers.member`. The unclaimed `A1` and `A2` stay for the claim flow. Checked by running `setup.ts` against a throwaway local MariaDB and the test backend pointed at it (login, membership, EULA status, catalog, rooms, `can/create_room`, instruments). **Not applied to the shared `breakroom_test` yet:** `setup.ts` drops and recreates it, wiping today's hand-made test state (testuser owning A1, among others), so it waits for Dallas's go-ahead.
 - **5.5**: the test tags are listed in `CLAUDE.md`. Use `mobile: clearApp` with appId `com.cherryblossomdev.greywire` between tests.
 - **4.3** (done 2026-12-19 on backend, web and Android; decided with Dallas that day: illustrations bundled and picked by slug, editing on the web's Greywire admin page, all six pedals with a tier, the web community doesn't show the catalog): migration 101 `greywire_catalog` (slug, name, type, blurb, status, tier `main`/`upcoming`, sort_order, visible), seeded with Flashover and Switchyard (main) and Tap Changer, Three Phase, Rolling Blackout, Double Circuit (upcoming, "Planned"), worded as on the website. `GET /api/greywire/catalog` (public, visible ones in order); `/api/admin/greywire/catalog` GET/POST, `PATCH /:id`, `PUT /order` (`{ ids }`, every entry once), `DELETE /:id`. The static greywirestudio.com site isn't changed and still has its own copy of the text. Not linked to `greywire_pedals.model` (free text).
 - **4.4**: the website's pedal SVGs are in `../GreywireStudio-Website/img/`; all six are bundled in the Android app as PNGs.
@@ -308,6 +309,7 @@ Notes:
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
 
+- 2026-12-21: 5.4 BreakTest: schema resynced (`c4c6341`); seed has Greywire member `testmember`, Greywire emails, pedal catalog, instruments (`e034557`). Tested on a throwaway local MariaDB; not applied to `breakroom_test`.
 - 2026-12-20: Deployed Breakroom `5f832bd` (the login route no longer logs passwords); rollback image `rollback-20261220`.
 - 2026-12-20: 5.2 Android: `releaseTest` build type and `RELEASE.md` (`29854d9`); release-only QR scanner crash fixed (`ffd2e7e`). The key itself is still to be created by Dallas.
 - 2026-12-19: Deployed 4.3 to production: migration 101, backend and frontend from Breakroom `229e918`; rollback image `rollback-20261219`.
