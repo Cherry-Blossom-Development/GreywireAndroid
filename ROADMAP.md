@@ -17,6 +17,8 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 ## Where we left off (updated 2026-12-22)
 
+**Stopped 2026-12-22. Next session:** if Dallas has created the upload key and `keystore.properties` (RELEASE.md steps 1 to 3), build a signed `bundleRelease` and check its certificate, finishing 5.2. Otherwise continue 5.5: more Greywire Android specs in BreakTest, one area per commit, starting with Chat and Friends (then Sessions, Profile, Lyric Lab, bands and set lists, transfers); build a fresh APK first (`assembleDebug --rerun-tasks`) and run wdio from Git Bash. Also noticed, not changed: BreakTest's web `greywire.spec.ts` still assumes Greywire is members-only (changed 2026-11-18), and the `npm run test:*` scripts' `TEST_ENV=` prefix fails in Windows `cmd`. Other open steps: 4.5 pedal docs (needs Dallas's text), iPhone catch-up on the Mac. Still blocked: 5.1 push (the `prosaurus-df10c` Google account), 1.11 in-app purchase, 4.6 Switchyard. Still open: look at the web admin's Pedal Catalog section on screen. Everything committed and pushed; test backend stopped, emulator closed, Docker Desktop quit.
+
 **2026-12-22: 5.5 started: the first Greywire Android E2E suite** (BreakTest `ff5c8ed`, 19 tests, all passing; see the 5.5 notes). Next: more specs (Sessions, Chat, Friends, Profile, Lyric Lab, bands, transfers), one area per commit.
 
 **2026-12-22: `breakroom_test` rebuilt from BreakTest's seed** (Dallas said yes). The earlier hand-made test data is gone: testuser no longer owns A1; **test as a member with `testmember` / `TestPass123`** (pedal B1). `CLAUDE.md`'s test notes updated.
