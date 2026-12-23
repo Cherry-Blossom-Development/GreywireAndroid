@@ -62,7 +62,8 @@ import java.util.TimeZone
 
 data class LegalUiState(
     val isLoading: Boolean = true,
-    val eulaAccepted: Boolean = false,
+    /** Null when the status couldn't be loaded. */
+    val eulaAccepted: Boolean? = null,
     val eulaAcceptedAt: String? = null,
     val sessionExpired: Boolean = false
 )
@@ -81,11 +82,9 @@ class LegalViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     eulaAccepted = result.data.accepted,
                     eulaAcceptedAt = result.data.acceptedAt
                 )
-                // As on iOS: if the status can't be loaded, don't show the
-                // user a "Pending" EULA they can't act on.
+                // Neither "Accepted" (it may not be) nor "Pending" (they can't act on it here)
                 is AuthResult.Error -> LegalUiState(
                     isLoading = false,
-                    eulaAccepted = true,
                     sessionExpired = result.unauthorized
                 )
             }
@@ -93,7 +92,7 @@ class LegalViewModel(private val authRepository: AuthRepository) : ViewModel() {
     }
 }
 
-private enum class LegalDocumentStatus { Accepted, Acknowledged, Pending }
+private enum class LegalDocumentStatus { Accepted, Acknowledged, Pending, Unknown }
 
 @Composable
 fun LegalScreen(
@@ -139,7 +138,11 @@ fun LegalScreen(
                 LegalDocumentCard(
                     title = "End User License Agreement",
                     description = "Governs your use of the Greywire community.",
-                    status = if (uiState.eulaAccepted) LegalDocumentStatus.Accepted else LegalDocumentStatus.Pending,
+                    status = when (uiState.eulaAccepted) {
+                        true -> LegalDocumentStatus.Accepted
+                        false -> LegalDocumentStatus.Pending
+                        null -> LegalDocumentStatus.Unknown
+                    },
                     statusDate = uiState.eulaAcceptedAt,
                     onClick = onOpenEula,
                     modifier = Modifier.testTag("eula-card")
@@ -189,6 +192,8 @@ private fun LegalDocumentCard(
                     style = MonoSmallStyle.copy(fontStyle = FontStyle.Italic),
                     color = GreywireMuted
                 )
+            } else if (status == LegalDocumentStatus.Unknown) {
+                Text("Couldn't check whether you've accepted it", style = MonoSmallStyle, color = GreywireMuted)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -220,6 +225,14 @@ private fun StatusBadge(status: LegalDocumentStatus) {
             color = GreywireCopperSoft,
             modifier = Modifier
                 .background(GreywireCopper.copy(alpha = 0.15f), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+        LegalDocumentStatus.Unknown -> Text(
+            "Unknown",
+            style = badgeText,
+            color = GreywireMuted,
+            modifier = Modifier
+                .background(GreywireMuted.copy(alpha = 0.15f), CircleShape)
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
