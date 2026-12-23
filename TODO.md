@@ -4,7 +4,7 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Accounts and auth
 
-- **EULA status on error.** If `/api/eula/status` fails, the Legal screen shows the EULA as "Accepted" (copied from iOS, so a user isn't shown a status they can't act on). That's misleading; consider an "Unknown" state in both apps.
+- **EULA status on error (iPhone).** If `/api/eula/status` fails, the Legal screen shows the EULA as "Accepted", which may not be true. Android shows "Unknown" since 2026-12-23.
 
 ## Release and infrastructure
 
@@ -22,14 +22,8 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 ## Polish
 
 - **Photos and videos in the DM list.** `/api/chat/dms`'s `last_message` is only the text, so a conversation whose last message is a photo or video shows no preview line. The web says "sent an image"; a backend change (send `last_image_path` / `last_video_path`, or a ready-made preview) would let the apps do the same.
-- **Video thumbnails in chat.** A chat video shows as a plain play tile. A frame from the video (Coil's video decoder, or a thumbnail the backend makes on upload) would look better.
 
-
-- **Splash icon size.** On Android 12+ the splash icon nearly fills its circle. The adaptive foreground (`ic_launcher_foreground.xml`, scale 1.2) could be a bit smaller.
-- **Sign out button.** The outlined "ghost" button in the header has a faint fill; the website's ghost button is fully transparent. Check `GreywireGhostButton` colors.
-
-- **Heading in the bio editor.** After pressing Enter at the end of a heading, the new line stays a heading, and the H button can't turn it off until something is typed (a `compose-rich-editor` quirk; the web's Tiptap starts a normal paragraph). Type, then tap H. A fix could watch for Enter after a heading and reset the new paragraph.
-- **Unsaved changes.** Back on the profile edit screens (Edit profile, music bio, instrument, band) discards changes without asking. Consider a "Discard changes?" confirmation.
+- **Enter in the middle of a heading (bio editor).** The text after the cursor probably keeps the heading's size and bold without being a heading (read in `compose-rich-editor`'s source, not tried). Enter at the end of a heading is fixed (`BioDraft.updateEnterStyle`).
 
 ## Testing
 
