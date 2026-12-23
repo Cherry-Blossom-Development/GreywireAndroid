@@ -1,6 +1,7 @@
 package com.cherryblossomdev.greywire.ui.components
 
 import android.view.ViewGroup
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,10 +101,22 @@ fun ChatImage(path: String, onOpen: () -> Unit, onLongClick: () -> Unit, modifie
     }
 }
 
-/** A message's video: a tile with a play button. Tapping it calls [onOpen] (the player), a long press [onLongClick]. */
+/**
+ * A message's video: a tile with a frame of it (plain until that loads, or if
+ * it can't) and a play button. Tapping it calls [onOpen] (the player), a long
+ * press [onLongClick].
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatVideoTile(onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatVideoTile(
+    path: String,
+    onOpen: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val frame by produceState(VideoThumbnails.cached(path), path) {
+        if (value == null) value = VideoThumbnails.load(path)
+    }
     Box(
         modifier = modifier
             .size(220.dp, 124.dp)
@@ -112,18 +126,23 @@ fun ChatVideoTile(onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifie
             .semantics { contentDescription = "Play video" },
         contentAlignment = Alignment.Center
     ) {
+        frame?.let {
+            Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
         Box(
             modifier = Modifier.size(48.dp).clip(CircleShape).background(GreywireCopper),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = GreywireBg, modifier = Modifier.size(28.dp))
         }
-        Text(
-            "Video",
-            style = MaterialTheme.typography.bodySmall,
-            color = GreywireMuted,
-            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-        )
+        if (frame == null) {
+            Text(
+                "Video",
+                style = MaterialTheme.typography.bodySmall,
+                color = GreywireMuted,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+            )
+        }
     }
 }
 

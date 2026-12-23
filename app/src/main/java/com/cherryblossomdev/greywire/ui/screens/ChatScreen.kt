@@ -1210,6 +1210,7 @@ private fun MessageRow(
                 }
                 message.videoPath?.let { path ->
                     ChatVideoTile(
+                        path = path,
                         onOpen = { onOpenMedia(MediaView.Video(path)) },
                     onLongClick = { menuOpen = true },
                         modifier = Modifier.padding(top = 4.dp).testTag("message-video-${message.id}")
