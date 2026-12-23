@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,11 +46,11 @@ import com.cherryblossomdev.greywire.network.Profile
 import com.cherryblossomdev.greywire.network.ProfileUpdate
 import com.cherryblossomdev.greywire.ui.components.BioDraft
 import com.cherryblossomdev.greywire.ui.components.ErrorText
-import com.cherryblossomdev.greywire.ui.components.RichBioEditor
 import com.cherryblossomdev.greywire.ui.components.Eyebrow
 import com.cherryblossomdev.greywire.ui.components.GreywireButton
 import com.cherryblossomdev.greywire.ui.components.GreywireTopBar
 import com.cherryblossomdev.greywire.ui.components.LoadingFill
+import com.cherryblossomdev.greywire.ui.components.RichBioEditor
 import com.cherryblossomdev.greywire.ui.components.greywireTextFieldColors
 import com.cherryblossomdev.greywire.ui.components.readableWidth
 import com.cherryblossomdev.greywire.ui.theme.GreywireBg
@@ -75,7 +79,10 @@ data class ProfileEditUiState(
     val saved: Boolean = false,
     val errorMessage: String? = null,
     val sessionExpired: Boolean = false
-)
+) {
+    val hasUnsavedChanges: Boolean get() = profile != null &&
+        (firstName != profile.firstName.orEmpty() || lastName != profile.lastName.orEmpty() || bio?.isChanged == true)
+}
 
 class ProfileEditViewModel(private val repository: ProfileRepository) : ViewModel() {
 
@@ -150,7 +157,12 @@ fun ProfileEditScreen(
         if (uiState.saved) onSaved()
     }
 
-    ProfileFormFrame(title = "Edit profile", testTag = "profile-edit-screen", onBack = if (uiState.isSaving) null else onBack) {
+    ProfileFormFrame(
+        title = "Edit profile",
+        testTag = "profile-edit-screen",
+        onBack = if (uiState.isSaving) null else onBack,
+        hasUnsavedChanges = { uiState.hasUnsavedChanges }
+    ) {
         if (uiState.profile == null) {
             if (uiState.isLoading) LoadingFill()
             uiState.errorMessage?.let { ErrorText(it, Modifier.testTag("profile-edit-error")) }
@@ -210,7 +222,8 @@ fun ProfileEditScreen(
 
 /**
  * A full-screen profile form: top bar, then scrolling content capped at
- * [maxWidth], kept above the keyboard. [onBack] is null while saving.
+ * [maxWidth], kept above the keyboard. [onBack] is null while saving. With
+ * [hasUnsavedChanges] (asked when leaving), Back confirms before losing them.
  */
 @Composable
 internal fun ProfileFormFrame(
@@ -218,10 +231,29 @@ internal fun ProfileFormFrame(
     testTag: String,
     onBack: (() -> Unit)?,
     maxWidth: Dp = 520.dp,
+    hasUnsavedChanges: (() -> Boolean)? = null,
     content: @Composable () -> Unit
 ) {
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val back = onBack?.let { leave ->
+        { if (hasUnsavedChanges?.invoke() == true) confirmDiscard = true else leave() }
+    }
+    BackHandler(enabled = back != null && hasUnsavedChanges != null) { back?.invoke() }
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = "Discard your changes?",
+            text = "What you changed here hasn't been saved.",
+            confirmLabel = "Discard",
+            dismissLabel = "Keep editing",
+            onConfirm = {
+                confirmDiscard = false
+                onBack?.invoke()
+            },
+            onDismiss = { confirmDiscard = false }
+        )
+    }
     Column(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().testTag(testTag)) {
-        GreywireTopBar(title = title, onBack = onBack)
+        GreywireTopBar(title = title, onBack = back)
         Column(
             modifier = Modifier
                 .fillMaxSize()

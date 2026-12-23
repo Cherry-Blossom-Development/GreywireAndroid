@@ -64,6 +64,8 @@ data class ProfileInstrumentUiState(
     val skillLevel: String? = null,
     val yearsPlaying: String = "",
     val isPrimary: Boolean = false,
+    /** [form] as it was when it opened. */
+    val loadedForm: List<Any?> = emptyList(),
     val isLoaded: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -73,6 +75,9 @@ data class ProfileInstrumentUiState(
     val sessionExpired: Boolean = false
 ) {
     val isNew: Boolean get() = existing == null
+    /** What the user can change here, compared with [loadedForm] to spot unsaved changes. */
+    val form: List<Any?> get() = listOf(instrumentId, skillLevel, yearsPlaying, isPrimary)
+    val hasUnsavedChanges: Boolean get() = isLoaded && form != loadedForm
 }
 
 /** [rowId] is the user_instruments row to edit, or null to add one. */
@@ -112,7 +117,7 @@ class ProfileInstrumentViewModel(
                         isPrimary = existing.isPrimary,
                         isLoading = false,
                         isLoaded = true
-                    )
+                    ).let { it.copy(loadedForm = it.form) }
                 }
                 return@launch
             }
@@ -125,7 +130,7 @@ class ProfileInstrumentViewModel(
                         isPrimary = current.isEmpty(),
                         isLoading = false,
                         isLoaded = true
-                    )
+                    ).let { it.copy(loadedForm = it.form) }
                 }
                 is AuthResult.Error -> _uiState.value.copy(
                     isLoading = false,
@@ -223,7 +228,8 @@ fun ProfileInstrumentScreen(
     ProfileFormFrame(
         title = if (uiState.isNew) "Add instrument" else "Edit instrument",
         testTag = "instrument-edit-screen",
-        onBack = if (uiState.isSaving) null else onBack
+        onBack = if (uiState.isSaving) null else onBack,
+        hasUnsavedChanges = { uiState.hasUnsavedChanges }
     ) {
         if (!uiState.isLoaded) {
             if (uiState.isLoading) LoadingFill()

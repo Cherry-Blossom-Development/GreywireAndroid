@@ -58,6 +58,8 @@ data class ProfileBandUiState(
     val startYear: String = "",
     val endYear: String = "",
     val isCurrent: Boolean = false,
+    /** [form] as it was when it opened. */
+    val loadedForm: List<Any?> = emptyList(),
     val isLoaded: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -67,6 +69,9 @@ data class ProfileBandUiState(
     val sessionExpired: Boolean = false
 ) {
     val isNew: Boolean get() = existing == null
+    /** What the user can change here, compared with [loadedForm] to spot unsaved changes. */
+    val form: List<Any?> get() = listOf(bandName, role, startYear, endYear, isCurrent)
+    val hasUnsavedChanges: Boolean get() = isLoaded && form != loadedForm
 }
 
 /** [rowId] is the user_band_history row to edit, or null to add one. */
@@ -75,7 +80,7 @@ class ProfileBandViewModel(
     private val rowId: Int?
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ProfileBandUiState(isLoaded = rowId == null))
+    private val _uiState = MutableStateFlow(ProfileBandUiState(isLoaded = rowId == null).let { it.copy(loadedForm = it.form) })
     val uiState: StateFlow<ProfileBandUiState> = _uiState
 
     fun load() {
@@ -97,7 +102,7 @@ class ProfileBandViewModel(
                             isCurrent = band.isCurrent,
                             isLoading = false,
                             isLoaded = true
-                        )
+                        ).let { it.copy(loadedForm = it.form) }
                     }
                 }
                 is AuthResult.Error -> _uiState.value.copy(
@@ -205,7 +210,8 @@ fun ProfileBandScreen(
     ProfileFormFrame(
         title = if (uiState.isNew) "Add band" else "Edit band",
         testTag = "band-edit-screen",
-        onBack = if (uiState.isSaving) null else onBack
+        onBack = if (uiState.isSaving) null else onBack,
+        hasUnsavedChanges = { uiState.hasUnsavedChanges }
     ) {
         if (!uiState.isLoaded) {
             if (uiState.isLoading) LoadingFill()

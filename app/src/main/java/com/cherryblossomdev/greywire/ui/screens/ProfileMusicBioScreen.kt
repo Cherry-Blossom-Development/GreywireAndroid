@@ -106,7 +106,12 @@ fun ProfileMusicBioScreen(
         if (uiState.saved) onSaved()
     }
 
-    ProfileFormFrame(title = "Music bio", testTag = "music-bio-screen", onBack = if (uiState.isSaving) null else onBack) {
+    ProfileFormFrame(
+        title = "Music bio",
+        testTag = "music-bio-screen",
+        onBack = if (uiState.isSaving) null else onBack,
+        hasUnsavedChanges = { uiState.bio?.isChanged == true }
+    ) {
         val bio = uiState.bio
         if (bio == null) {
             if (uiState.isLoading) LoadingFill()

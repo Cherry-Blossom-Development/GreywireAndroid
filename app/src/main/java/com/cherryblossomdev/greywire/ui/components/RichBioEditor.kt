@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +74,18 @@ class BioDraft(private val original: String?) {
     // What the editor exports before any change, to tell whether the user changed anything
     private val untouched = state.toHtml()
 
+    val isChanged: Boolean get() = state.toHtml() != untouched
+
+    /**
+     * Makes Enter at the end of a heading start a plain line, as on the web.
+     * The library would otherwise carry the heading's size and weight over to
+     * a line that isn't a heading. Elsewhere, bold and italic do carry over.
+     * Call it whenever the cursor's heading changes.
+     */
+    fun updateEnterStyle() {
+        state.config.preserveStyleOnEmptyLine = state.currentHeadingStyle == HeadingStyle.Normal
+    }
+
     /**
      * The HTML to save: [original] exactly as loaded when nothing changed (so
      * opening and saving never rewrites the web's HTML), "" when emptied.
@@ -97,6 +110,7 @@ class BioDraft(private val original: String?) {
 fun RichBioEditor(draft: BioDraft, label: String, enabled: Boolean, testTag: String, modifier: Modifier = Modifier) {
     val state = draft.state
     val span = state.currentSpanStyle
+    LaunchedEffect(draft, state.currentHeadingStyle) { draft.updateEnterStyle() }
     Column(modifier = modifier.fillMaxWidth()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
