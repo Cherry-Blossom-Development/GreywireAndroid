@@ -109,9 +109,11 @@ class SessionEditViewModel(
             if (ownBand != null && bandOptions.none { it.first == ownBand }) {
                 bandOptions = bandOptions + (ownBand to (session.bandName ?: "Band $ownBand"))
             }
+            // Awaited before the state is read: what the user types meanwhile mustn't be lost
+            val instrumentsResult = instruments.await()
             _uiState.value = _uiState.value.copy(
                 bands = bandOptions,
-                instruments = (instruments.await() as? AuthResult.Success)?.data?.instruments.orEmpty().map { it.id to it.name }
+                instruments = (instrumentsResult as? AuthResult.Success)?.data?.instruments.orEmpty().map { it.id to it.name }
             )
         }
     }

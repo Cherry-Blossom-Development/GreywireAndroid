@@ -256,12 +256,15 @@ class SessionUploadViewModel(
                 return@launch
             }
             val activeBands = (bandsResult as? AuthResult.Success)?.data?.bands.orEmpty().filter { it.status != "invited" }
+            // Awaited before the state is read below: what the user does meanwhile
+            // (Record, typing a name) mustn't be overwritten with an older copy
+            val instrumentsResult = instruments.await()
             val state = _uiState.value
             _uiState.value = state.copy(
                 bands = activeBands,
                 // One band: pick it. Otherwise the user chooses (or leaves it empty).
                 bandId = state.bandId ?: activeBands.singleOrNull()?.id,
-                instruments = (instruments.await() as? AuthResult.Success)?.data?.instruments.orEmpty()
+                instruments = (instrumentsResult as? AuthResult.Success)?.data?.instruments.orEmpty()
             )
             val bandId = _uiState.value.bandId
             if (bandId != null) {
