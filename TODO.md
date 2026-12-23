@@ -33,6 +33,7 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Testing
 
+- **Band invites send real email in the test environment (backend).** `routes/bands.js` calls SES even with `NODE_ENV=test`, unlike the auth and pedal transfer emails, which are written to `backend/test-emails/`. So the E2E tests make band invites in the database, and inviting by username or email isn't covered. Write them to a file in tests too, then test it.
 - **Popups need `Modifier.popupTestTags()`.** Dialogs and dropdown menus are separate windows that don't inherit `testTagsAsResourceId` from `MainActivity`. Use the modifier on any new one (fixed 2026-11-25 for the existing ones).
 
 ## Dev environment notes
