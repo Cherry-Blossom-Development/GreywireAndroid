@@ -16,18 +16,14 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 - **Two block systems (backend and web).** The friends block (`friends.status = 'blocked'`, `/api/friends/block`) cuts the connection and shows in the Blocked lists; the moderation block (`user_blocks`, `/api/moderation/block`) reports the person to admins and does nothing else. The apps use the friends block (decided 2026-11-29), but the web's profile page and chat menus use the moderation block, so a block made there doesn't show in the app's Blocked list. Both stop DMs since 2026-11-29 (`backend/utilities/blocks.js`). Consider making the web use the friends block too, or one block that does both.
 - **Blocked people's messages in shared rooms.** Blocking stops DMs, but a blocked person's messages still show in rooms you share (General and so on), in the apps and on the web. Apple's guideline 1.2 expects blocking to hide their content; hide them in the room view (both apps), at least with a "Blocked message" stand-in.
-- **Typing events aren't checked (backend).** The socket's `typing_start` / `typing_stop` are relayed to a room without checking membership, so anyone could show "typing…" in a room they're not in (nothing is read or saved). Small; check membership as `send_message` does (`backend/utilities/roomAccess.js`).
 - **Flag a chat message on iPhone.** Android has it since 2026-12-14 (long-press, Report); iPhone still only flags profiles.
 
 ## Polish
-
-- **Photos and videos in the DM list.** `/api/chat/dms`'s `last_message` is only the text, so a conversation whose last message is a photo or video shows no preview line. The web says "sent an image"; a backend change (send `last_image_path` / `last_video_path`, or a ready-made preview) would let the apps do the same.
 
 - **Enter in the middle of a heading (bio editor).** The text after the cursor probably keeps the heading's size and bold without being a heading (read in `compose-rich-editor`'s source, not tried). Enter at the end of a heading is fixed (`BioDraft.updateEnterStyle`).
 
 ## Testing
 
-- **Band invites send real email in the test environment (backend).** `routes/bands.js` calls SES even with `NODE_ENV=test`, unlike the auth and pedal transfer emails, which are written to `backend/test-emails/`. So the E2E tests make band invites in the database, and inviting by username or email isn't covered. Write them to a file in tests too, then test it.
 - **Popups need `Modifier.popupTestTags()`.** Dialogs and dropdown menus are separate windows that don't inherit `testTagsAsResourceId` from `MainActivity`. Use the modifier on any new one (fixed 2026-11-25 for the existing ones).
 
 ## Dev environment notes
