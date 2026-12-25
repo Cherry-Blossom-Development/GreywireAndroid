@@ -14,8 +14,7 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Moderation
 
-- **Two block systems (backend and web).** The friends block (`friends.status = 'blocked'`, `/api/friends/block`) cuts the connection and shows in the Blocked lists; the moderation block (`user_blocks`, `/api/moderation/block`) reports the person to admins and does nothing else. The apps use the friends block (decided 2026-11-29), but the web's profile page and chat menus use the moderation block, so a block made there doesn't show in the app's Blocked list. Both stop DMs since 2026-11-29 (`backend/utilities/blocks.js`). Consider making the web use the friends block too, or one block that does both.
-- **Blocked people's messages in shared rooms.** Blocking stops DMs, but a blocked person's messages still show in rooms you share (General and so on), in the apps and on the web. Apple's guideline 1.2 expects blocking to hide their content; hide them in the room view (both apps), at least with a "Blocked message" stand-in.
+- **Two block systems (backend and web).** The friends block (`friends.status = 'blocked'`, `/api/friends/block`) cuts the connection and shows in the Blocked lists; the moderation block (`user_blocks`, `/api/moderation/block`) reports the person to admins and does nothing else. The apps use the friends block (decided 2026-11-29), but the web's profile page and chat menus use the moderation block, but since 2026-12-25 the Blocked lists show both kinds and Unblock there clears both. A profile still only knows its own kind (the app shows Block for someone blocked on the web, and the other way round). Both stop DMs since 2026-11-29 (`backend/utilities/blocks.js`). Consider making the web use the friends block too, or one block that does both.
 - **Flag a chat message on iPhone.** Android has it since 2026-12-14 (long-press, Report); iPhone still only flags profiles.
 
 ## Polish

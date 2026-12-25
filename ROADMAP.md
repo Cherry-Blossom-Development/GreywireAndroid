@@ -15,7 +15,9 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-24)
+## Where we left off (updated 2026-12-25)
+
+**2026-12-25: blocked people's messages hidden in shared rooms, and the band invite email reworded; not deployed yet (ask Dallas).** Backend (Breakroom `0cc22f3`, no migration): room messages, live events, typing, unread counts, badges, mentions and pushes leave out people the viewer has blocked, by either kind of block (`notBlockedSql` and `getBlockerIds` in `utilities/blocks.js`). One way (the blocked person still sees the blocker) and only in rooms: a DM keeps its history. Every app gets it without an update, iPhone included. `GET /api/friends/blocked` lists both kinds of block and Unblock clears both, so a block made on the web can be undone in the apps. Web (`13b9e7d`): the open room reloads after Block. Invite email (`6b2f5ea`): "Joining is free: sign up, then accept the invite." E2E in BreakTest (`a876bdf`): web and Android; the Android chat, friends and bands specs pass. Deploying needs the backend image (from a clean export) and the frontend.
 
 **Stopped 2026-12-24. Next session:** first the Docker image follow-up (ask Dallas; details in Claude's local memory). Then two decisions to ask Dallas about: hiding blocked people's messages in shared rooms (`TODO.md`; suggested: hide them completely, apps and web), and rewording the Greywire band invite email, which still says "Joining is free with any Greywire pedal ... then claim your pedal" (`routes/bands.js`; Greywire is open to every full account since 2026-11-18). If the upload key and `keystore.properties` exist (RELEASE.md steps 1 to 3), build a signed `bundleRelease`, finishing 5.2. Other open steps: 4.5 pedal docs (needs Dallas's text), iPhone catch-up on the Mac. Still blocked: 5.1 push (the `prosaurus-df10c` Google account), 1.11 in-app purchase, 4.6 Switchyard. Still open: look at the web admin's Pedal Catalog section on screen. Dallas wants to be asked what's next after every 10 pushed commits. Everything committed and pushed; test backend stopped, emulators closed, Docker Desktop quit.
 
@@ -327,6 +329,7 @@ Notes:
 - 2026-12-10: 3.2 web route: `/band/:bandUrl` on the Greywire community (Breakroom `4e4cf8c`), and band pages limited to their own site, custom domains excepted (`16dbcb4`). Tested with curl against the test backend (Greywire and Prosaurus bands on both hosts, a custom domain) and with headless Chrome on `local.greywirestudio.com`. Not deployed yet. Test bands and the test custom domain deleted.
 Newest first. One line per finished step, with the commit.
 
+- 2026-12-25: Blocked people's messages hidden in shared rooms (Breakroom `0cc22f3`, `13b9e7d`), band invite email reworded (`6b2f5ea`); E2E in BreakTest `a876bdf`. Not deployed.
 - 2026-12-24: Backend: DM list previews for photos and videos, typing events checked, no real email in tests (deployed); band invites E2E-tested.
 - 2026-12-23: 5.5 Android: E2E suites for the rest of the app; upload form bug fixed; app polish.
 - 2026-12-22: 5.5 Android: first E2E suite in BreakTest (`ff5c8ed`): login, Home, claim, tabs; 19 tests passing.
