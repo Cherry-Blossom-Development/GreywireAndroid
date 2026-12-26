@@ -15,8 +15,9 @@ object RetrofitClient {
 
     val BASE_URL = BuildConfig.BASE_URL
 
-    // Called by AppContainer to wire up token persistence
-    var tokenUpdateCallback: ((String) -> Unit)? = null
+    // Called by AppContainer to wire up token persistence: the token the request
+    // was sent with, and the refreshed one
+    var tokenUpdateCallback: ((sent: String, refreshed: String) -> Unit)? = null
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
@@ -25,7 +26,9 @@ object RetrofitClient {
     // Save the refreshed token if the server sent one
     private val tokenRefreshInterceptor = Interceptor { chain ->
         val response = chain.proceed(chain.request())
-        response.header("X-New-Token")?.let { tokenUpdateCallback?.invoke(it) }
+        val sent = chain.request().header("Authorization")?.removePrefix("Bearer ")
+        val refreshed = response.header("X-New-Token")
+        if (sent != null && refreshed != null) tokenUpdateCallback?.invoke(sent, refreshed)
         response
     }
 

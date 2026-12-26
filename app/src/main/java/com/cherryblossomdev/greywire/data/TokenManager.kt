@@ -47,6 +47,15 @@ class TokenManager(private val context: Context) {
         sharedPreferences.edit().putString(KEY_JWT_TOKEN, token).apply()
     }
 
+    /**
+     * Saves a refreshed token, but only over the one it was issued for: an answer
+     * that arrives after sign out must not sign the user back in.
+     */
+    @Synchronized
+    fun replaceToken(sent: String, refreshed: String) {
+        if (getToken() == sent) saveToken(refreshed)
+    }
+
     fun getToken(): String? = sharedPreferences.getString(KEY_JWT_TOKEN, null)
 
     fun getBearerToken(): String? = getToken()?.let { "Bearer $it" }
@@ -57,6 +66,7 @@ class TokenManager(private val context: Context) {
 
     fun getUsername(): String? = sharedPreferences.getString(KEY_USERNAME, null)
 
+    @Synchronized
     fun clearAll() {
         sharedPreferences.edit()
             .remove(KEY_JWT_TOKEN)

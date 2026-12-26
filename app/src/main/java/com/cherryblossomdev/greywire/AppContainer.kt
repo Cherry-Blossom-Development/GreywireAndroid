@@ -24,7 +24,7 @@ class AppContainer(context: Context) {
 
     init {
         // Whenever the backend sends a refreshed token, persist it
-        RetrofitClient.tokenUpdateCallback = { token -> tokenManager.saveToken(token) }
+        RetrofitClient.tokenUpdateCallback = tokenManager::replaceToken
     }
 
     val authRepository by lazy { AuthRepository(RetrofitClient.apiService, tokenManager, pushTokenRepository) }
