@@ -8,7 +8,7 @@ Loose ends to address later. **Features are planned in `ROADMAP.md`**, not here.
 
 ## Release and infrastructure
 
-- **Play Store listing**: text is drafted in `PLAY_STORE_LISTING.md` (from iOS's `APP_STORE_LISTING.md`). Still needed: the 512px icon, feature graphic, screenshots and the Data Safety form.
+- **Play Store listing**: text, images (`store/`) and the Data Safety answers are ready in `PLAY_STORE_LISTING.md` (2026-12-26); its "Before submitting" list has what is left. iOS's `APP_STORE_LISTING.md` still makes the Switchyard claims the app can't do yet.
 - **Version bumps**: `versionCode` / `versionName` in `app/build.gradle.kts` (currently 1 / 0.1.0).
 
 ## Moderation

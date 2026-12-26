@@ -305,7 +305,7 @@ Lyrics are shared between sites (decided 2026-11-17). Band pages hang off bands,
 |------|---------|-----|---------|--------|
 | 5.1 Push notifications (chat, friend requests, band invites) | done (per app, `9bf60b6`, `20113f9`, deployed 2026-12-18) | n/a | done 2026-12-26 | todo |
 | 5.2 Release signing key (own key, not Prosaurus's) | n/a | n/a | done (2026-12-26) | todo |
-| 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | todo | todo |
+| 5.3 Store listings: icon, graphics, screenshots, data safety | n/a | n/a | wip (text, images and form answers ready 2026-12-26; see the "Before submitting" list in `PLAY_STORE_LISTING.md`) | todo |
 | 5.4 Seeded Greywire member in `breakroom_test` | n/a | n/a | done (BreakTest `e034557`; `breakroom_test` rebuilt 2026-12-22) | n/a |
 | 5.5 BreakTest E2E tests for the Greywire apps | n/a | n/a | done (11 suites, BreakTest `de7a8bb`) | todo |
 
