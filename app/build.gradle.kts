@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 // Release signing -- keystore.properties and the keystore are never committed.
@@ -138,6 +139,10 @@ dependencies {
     // QR scanning for pedal serials: Google's code scanner UI (Play services),
     // no camera permission needed in the app
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Push notifications, same versions as ../Android
+    implementation(platform("com.google.firebase:firebase-bom:32.7.4"))
+    implementation("com.google.firebase:firebase-messaging")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

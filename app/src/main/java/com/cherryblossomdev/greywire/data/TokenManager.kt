@@ -26,6 +26,7 @@ class TokenManager(private val context: Context) {
         private const val KEY_JWT_TOKEN = "jwt_token"
         private const val KEY_USERNAME = "username"
         private const val KEY_VISITOR_ID = "visitor_id"
+        private const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }
 
     // A random id for analytics (AnalyticsRepository), as the Prosaurus app and
@@ -36,6 +37,11 @@ class TokenManager(private val context: Context) {
         sharedPreferences.edit().putString(KEY_VISITOR_ID, id).apply()
         return id
     }
+
+    /** Whether the app has asked to send notifications (once per install, kept through sign out). */
+    var askedForNotifications: Boolean
+        get() = sharedPreferences.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+        set(value) = sharedPreferences.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, value).apply()
 
     fun saveToken(token: String) {
         sharedPreferences.edit().putString(KEY_JWT_TOKEN, token).apply()

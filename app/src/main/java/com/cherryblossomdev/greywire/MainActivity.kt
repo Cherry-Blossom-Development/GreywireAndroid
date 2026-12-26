@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,14 +14,24 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.cherryblossomdev.greywire.data.PushNotifications
 import com.cherryblossomdev.greywire.navigation.GreywireNavGraph
 import com.cherryblossomdev.greywire.ui.theme.GreywireTheme
 
 class MainActivity : ComponentActivity() {
 
+    // A notification tapped while the app is open
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        PushNotifications.handleIntent(intent)
+    }
+
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PushNotifications.createChannel(this)
+        // Opened by tapping a notification (not when Android recreates the activity)
+        if (savedInstanceState == null) PushNotifications.handleIntent(intent)
         // Dark app: light status/nav bar icons on a transparent bar
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

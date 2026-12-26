@@ -68,6 +68,7 @@ import com.cherryblossomdev.greywire.data.AuthResult
 import com.cherryblossomdev.greywire.data.BandsRepository
 import com.cherryblossomdev.greywire.data.FriendsRepository
 import com.cherryblossomdev.greywire.data.LyricsRepository
+import com.cherryblossomdev.greywire.data.PushTarget
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.network.Band
 import com.cherryblossomdev.greywire.network.RetrofitClient
@@ -168,6 +169,26 @@ class SessionsViewModel(
     fun close() {
         _uiState.value = _uiState.value.copy(openSession = null, openSessionIsMine = false, isEditOpen = false)
         load()
+    }
+
+    /**
+     * Opens what a tapped notification is about, over whatever the tab was
+     * showing, except the upload form, which keeps its recording: there it
+     * shows once the form closes.
+     */
+    fun openFromNotification(target: PushTarget) {
+        _uiState.value = _uiState.value.copy(
+            openSession = null, openSessionIsMine = false, isEditOpen = false,
+            openBandId = null, isBandFormOpen = false, isLyricLabOpen = false,
+            section = if (target is PushTarget.BandInvites) SessionsSection.Bands else _uiState.value.section
+        )
+        load()
+        if (target is PushTarget.Session) viewModelScope.launch {
+            val mine = (repository.getSessions() as? AuthResult.Success)?.data?.sessions?.find { it.id == target.sessionId }
+            val session = mine
+                ?: (repository.getBandMemberSessions() as? AuthResult.Success)?.data?.sessions?.find { it.id == target.sessionId }
+            if (session != null) open(session, isMine = mine != null)
+        }
     }
 
     fun openEdit() {
@@ -348,6 +369,14 @@ fun SessionsScreen(
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
+    }
+
+    val pending by repository.pendingOpen.collectAsState()
+    LaunchedEffect(pending) {
+        pending?.let {
+            repository.pendingOpen.value = null
+            viewModel.openFromNotification(it)
+        }
     }
 
     val openSession = uiState.openSession

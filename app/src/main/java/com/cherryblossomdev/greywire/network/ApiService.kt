@@ -3,6 +3,7 @@ package com.cherryblossomdev.greywire.network
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.Header
 import retrofit2.http.POST
 
@@ -58,6 +59,9 @@ data class ErrorResponse(
     val code: String? = null
 )
 
+/** This device's Firebase token, for push notifications. */
+data class FcmTokenRequest(val fcmToken: String)
+
 interface ApiService {
 
     @POST("api/auth/login")
@@ -77,6 +81,12 @@ interface ApiService {
 
     @POST("api/auth/logout")
     suspend fun logout(@Header("Authorization") token: String): Response<AuthResponse>
+
+    @POST("api/auth/fcm-token")
+    suspend fun registerFcmToken(@Header("Authorization") token: String, @Body request: FcmTokenRequest): Response<AuthResponse>
+
+    @HTTP(method = "DELETE", path = "api/auth/fcm-token", hasBody = true)
+    suspend fun removeFcmToken(@Header("Authorization") token: String, @Body request: FcmTokenRequest): Response<AuthResponse>
 
     @GET("api/eula/status")
     suspend fun getEulaStatus(@Header("Authorization") token: String): Response<EulaStatusResponse>

@@ -22,6 +22,7 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The largest recording the API takes: nginx's client_max_body_size (100 MB). */
 const val MAX_UPLOAD_MB = 100
@@ -41,6 +42,9 @@ class SessionsRepository(
     private val uploadApi: SessionsApiService,
     private val tokenManager: TokenManager
 ) {
+    /** A session, or the band invites, for the Sessions tab to open when it next shows (a tapped notification). */
+    val pendingOpen = MutableStateFlow<PushTarget?>(null)
+
     suspend fun getSessions(): AuthResult<SessionsResponse> =
         authedCall(tokenManager, "Couldn't load your sessions") { api.getSessions(it) }
 

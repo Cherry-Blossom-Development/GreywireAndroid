@@ -148,6 +148,8 @@ class FriendsViewModel(
         _uiState.value = _uiState.value.copy(dmReady = false)
     }
 
+    val pendingRequests get() = repository.pendingRequests
+
     fun selectSection(section: FriendsSection) {
         _uiState.value = _uiState.value.copy(section = section)
     }
@@ -291,6 +293,15 @@ fun FriendsScreen(
     }
 
     LaunchedEffect(Unit) { viewModel.load() }
+    // A tapped friend request notification
+    val showRequests by viewModel.pendingRequests.collectAsState()
+    LaunchedEffect(showRequests) {
+        if (showRequests) {
+            viewModel.pendingRequests.value = false
+            viewModel.selectSection(FriendsSection.Requests)
+            viewModel.load()
+        }
+    }
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }

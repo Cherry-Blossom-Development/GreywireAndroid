@@ -11,6 +11,7 @@ import com.cherryblossomdev.greywire.data.ModerationRepository
 import com.cherryblossomdev.greywire.data.GreywireRepository
 import com.cherryblossomdev.greywire.data.LyricsRepository
 import com.cherryblossomdev.greywire.data.ProfileRepository
+import com.cherryblossomdev.greywire.data.PushTokenRepository
 import com.cherryblossomdev.greywire.data.SessionsRepository
 import com.cherryblossomdev.greywire.data.SettingsRepository
 import com.cherryblossomdev.greywire.data.TokenManager
@@ -26,7 +27,8 @@ class AppContainer(context: Context) {
         RetrofitClient.tokenUpdateCallback = { token -> tokenManager.saveToken(token) }
     }
 
-    val authRepository by lazy { AuthRepository(RetrofitClient.apiService, tokenManager) }
+    val authRepository by lazy { AuthRepository(RetrofitClient.apiService, tokenManager, pushTokenRepository) }
+    val pushTokenRepository by lazy { PushTokenRepository(RetrofitClient.apiService, tokenManager) }
     val greywireRepository by lazy { GreywireRepository(RetrofitClient.greywireApiService, tokenManager) }
     val billingRepository by lazy { BillingRepository(RetrofitClient.billingApiService, tokenManager) }
     val socketManager by lazy { SocketManager(tokenManager) }

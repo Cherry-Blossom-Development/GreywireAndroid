@@ -33,7 +33,8 @@ sealed class AuthResult<out T> {
 // header (plus the jwtToken cookie, via RetrofitClient) on later calls.
 class AuthRepository(
     private val apiService: ApiService,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val pushTokens: PushTokenRepository
 ) {
 
     suspend fun login(handle: String, password: String): AuthResult<AuthResponse> {
@@ -136,6 +137,7 @@ class AuthRepository(
         val bearerToken = tokenManager.getBearerToken()
         // Clear locally first so the user is signed out even if the call fails
         tokenManager.clearAll()
+        if (bearerToken != null) pushTokens.unregister(bearerToken)
         try {
             if (bearerToken != null) apiService.logout(bearerToken)
         } catch (e: Exception) { /* signed out locally; nothing else to do */ }

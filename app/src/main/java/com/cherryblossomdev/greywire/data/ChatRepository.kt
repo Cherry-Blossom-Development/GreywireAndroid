@@ -50,12 +50,18 @@ class ChatRepository(
 
     /**
      * A conversation for the Chat tab to open when it next shows (set by
-     * "Message" on Friends, which then switches tabs).
+     * "Message" on Friends or a tapped notification, which then switches tabs).
      */
     val pendingOpen = MutableStateFlow<ChatRoom?>(null)
 
     suspend fun getDms(): AuthResult<ChatDmsResponse> =
         authedCall(tokenManager, "Couldn't load your messages") { api.getDms(it) }
+
+    /** One of the user's rooms or conversations; null if they're no longer in it, or it can't be loaded. */
+    suspend fun findRoom(roomId: Int): ChatRoom? {
+        (getRooms() as? AuthResult.Success)?.data?.rooms?.find { it.id == roomId }?.let { return it }
+        return (getDms() as? AuthResult.Success)?.data?.dms?.find { it.id == roomId }
+    }
 
     suspend fun getMessages(roomId: Int, before: String? = null): AuthResult<ChatMessagesResponse> =
         authedCall(tokenManager, "Couldn't load messages") { api.getMessages(it, roomId, before = before) }

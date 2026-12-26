@@ -1,5 +1,6 @@
 package com.cherryblossomdev.greywire.ui.screens
 
+import com.cherryblossomdev.greywire.data.PushNotifications
 import androidx.compose.runtime.DisposableEffect
 import com.cherryblossomdev.greywire.network.ChatSocketEvent
 import com.cherryblossomdev.greywire.network.SocketState
@@ -780,12 +781,12 @@ fun ChatScreen(
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()
     }
-    // "Message" on Friends: open that conversation
+    // "Message" on Friends, or a tapped notification: open that conversation
     val pending by repository.pendingOpen.collectAsState()
     LaunchedEffect(pending) {
         pending?.let {
             repository.pendingOpen.value = null
-            viewModel.selectSection(ChatSection.Messages)
+            viewModel.selectSection(if (it.isDirectMessage) ChatSection.Messages else ChatSection.Rooms)
             viewModel.open(it)
         }
     }
@@ -951,9 +952,15 @@ private fun ChatRoomScreen(viewModel: ChatRoomViewModel, onBack: () -> Unit, onS
     var viewing by remember { mutableStateOf<MediaView?>(null) }
 
     LaunchedEffect(Unit) { viewModel.load() }
+    val context = LocalContext.current
     DisposableEffect(viewModel) {
         viewModel.startLive()
-        onDispose { viewModel.stopLive() }
+        // No notifications for the room on screen
+        PushNotifications.roomShown(context, viewModel.room.id)
+        onDispose {
+            viewModel.stopLive()
+            PushNotifications.roomHidden(viewModel.room.id)
+        }
     }
     LaunchedEffect(uiState.sessionExpired) {
         if (uiState.sessionExpired) onSessionExpired()

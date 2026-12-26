@@ -12,4 +12,6 @@ plugins {
     // org.jetbrains.kotlin.android is intentionally not declared -- AGP 9 has
     // built-in Kotlin support and applying it explicitly is an error.
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.10" apply false
+    // Firebase, for push notifications (app/google-services.json)
+    id("com.google.gms.google-services") version "4.4.4" apply false
 }

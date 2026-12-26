@@ -13,12 +13,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.cherryblossomdev.greywire.data.PushNotifications
+import com.cherryblossomdev.greywire.data.PushTarget
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -123,6 +133,9 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
     // Current user ID (set after login); later screens will need it
     val currentUserId = remember { mutableIntStateOf(0) }
 
+    // Signed in and past the EULA step (the tabs have shown)
+    var isReady by remember { mutableStateOf(false) }
+
     // Signed-in launches go through the EULA check before Home
     val startDestination = if (deps.authRepository.isLoggedIn()) Screen.EulaGate.route else Screen.Login.route
 
@@ -134,6 +147,8 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
 
     fun performLogout() {
         currentUserId.intValue = 0
+        isReady = false
+        PushNotifications.pending.value = null
         deps.profileRepository.clearLastProfile()
         chatBadge.stop()
         deps.socketManager.disconnect()
@@ -165,7 +180,47 @@ fun GreywireNavGraph(navController: NavHostController = rememberNavController())
 
     // On reaching the tabs (after the EULA step), start the badge; sign out stops it
     LaunchedEffect(currentTab != null) {
-        if (currentTab != null) chatBadge.start()
+        if (currentTab != null) {
+            chatBadge.start()
+            isReady = true
+        }
+    }
+
+    // Push notifications: register this device after signing in and on each
+    // launch, and ask to show them (Android 13+, once per install)
+    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(isReady) {
+        if (!isReady) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !deps.tokenManager.askedForNotifications &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            deps.tokenManager.askedForNotifications = true
+            askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        deps.pushTokenRepository.register()
+    }
+
+    // A tapped notification: go to what it's about, once signed in
+    val pushTarget by PushNotifications.pending.collectAsState()
+    LaunchedEffect(pushTarget, isReady) {
+        val target = pushTarget ?: return@LaunchedEffect
+        if (!isReady) return@LaunchedEffect
+        when (target) {
+            is PushTarget.Room -> {
+                selectTab(GreywireTab.Chat)
+                deps.chatRepository.findRoom(target.roomId)?.let { deps.chatRepository.pendingOpen.value = it }
+            }
+            is PushTarget.Session, PushTarget.BandInvites -> {
+                deps.sessionsRepository.pendingOpen.value = target
+                selectTab(GreywireTab.Sessions)
+            }
+            PushTarget.FriendRequests -> {
+                deps.friendsRepository.pendingRequests.value = true
+                selectTab(GreywireTab.Friends)
+            }
+        }
+        // Last: clearing it restarts this effect, which would cancel findRoom
+        PushNotifications.pending.value = null
     }
 
     // Analytics: one visit per app process, signed in or not, and the tabs that

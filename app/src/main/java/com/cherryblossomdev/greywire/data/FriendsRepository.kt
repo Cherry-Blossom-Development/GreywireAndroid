@@ -7,11 +7,15 @@ import com.cherryblossomdev.greywire.network.FriendsApiService
 import com.cherryblossomdev.greywire.network.FriendsListResponse
 import com.cherryblossomdev.greywire.network.MessageResponse
 import com.cherryblossomdev.greywire.network.SentRequestsResponse
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class FriendsRepository(
     private val api: FriendsApiService,
     private val tokenManager: TokenManager
 ) {
+    /** The Friends tab should show Requests when it next shows (a tapped notification). */
+    val pendingRequests = MutableStateFlow(false)
+
     suspend fun getFriends(): AuthResult<FriendsListResponse> =
         authedCall(tokenManager, "Couldn't load your friends") { api.getFriends(it) }
 
