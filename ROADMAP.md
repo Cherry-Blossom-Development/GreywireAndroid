@@ -15,7 +15,25 @@ Small loose ends (polish, dev notes) stay in `TODO.md`. Update this file as each
 
 **Status key:** `done` · `wip` · `todo` · `n/a` (nothing needed in that project) · `?` (not yet checked)
 
-## Where we left off (updated 2026-12-26)
+## Where we left off (updated 2026-12-27)
+
+**App work paused 2026-12-27.** Dallas is moving back to the pedal hardware (`../GreywireStudio`, start from its `STATUS.md`). Nothing is half-finished: everything is committed and pushed, the test backend and emulators are stopped and Docker Desktop is quit. This note replaces the "Next session" plans in the older ones below; where they disagree, this one is right.
+
+**Done 2026-12-26:** push notifications on Android (5.1), a sign-out bug found on the way and fixed, release signing on Android (5.2), and the Play Store text, images and form answers drafted (5.3, `PLAY_STORE_LISTING.md`). The backend fix for the "undefined" name in notifications (Breakroom `61702e3`) is live. The Docker image follow-up is finished.
+
+**When app work resumes, in this order:**
+1. **Home's text (question waiting for Dallas).** It says "Your pedalboard, connected. Set up sounds and setlists here, and Switchyard changes every Linework pedal on your board with one tap", which the app can't do until 4.6. Suggested: "Your band, connected. Recordings, set lists, lyrics and chat, all in one place." iPhone's Home and `APP_STORE_LISTING.md` make the same promise.
+2. **Account deletion web page** for Greywire. Google wants one that works without the app; today there is only the request in the app's and the web's Settings, and the privacy policy's email address.
+3. **Privacy policy:** cover the app, the microphone and push notifications (web page, and both apps' `LegalDocuments` copy). Show Dallas the wording first.
+4. **Paywall text** "subscribe at greywirestudio.com": Google's rules differ by country. Launch in the US only at first, or build in-app purchase (1.11). Dallas decides.
+5. **For Google's review:** a production test account and a short video of recording with the screen off. Then raise nothing (0.1.0, code 1 was never uploaded), rebuild `bundleRelease` and submit.
+
+**Other questions for Dallas:** approve the store description; which contact email to show on the store; is `greywire-upload.jks` backed up off this PC (asked, not confirmed); turn on Square card payments on the web (real charges; details in the 2026-12-25 note).
+
+**Not tested yet:** push on a physical phone, a real push for a session comment, the blog comment name fix, and Prosaurus pushes since the Firebase key was replaced.
+
+**What waits for the pedals:** 4.6 Switchyard, and probably 4.5 pedal docs (needs Dallas's text). **What doesn't:** the store launch above (the listing is written around the band features), 1.11 in-app purchase, and the iPhone catch-up on the Mac (push, chat, transfers, comments and the other "For iPhone" notes, and a check for the sign-out bug).
+
 
 **Stopped 2026-12-25. Next session:** first the Docker image follow-up, still unanswered (ask Dallas; details in Claude's local memory). Then ask whether to look at Square card payments on the web: `VITE_SQUARE_APPLICATION_ID` and `VITE_SQUARE_LOCATION_ID` are in neither `frontend/.env.production` nor `.env.local`, so the live build (and the one before it) should show "Payment is not configured." on the card form; not tried on screen. Looked into 2026-12-26: Breakroom's root `.env.production` has the production `SQUARE_APPLICATION_ID` and `SQUARE_LOCATION_ID` for the backend, but nothing passes them to the frontend build. The fix is to add the same two values, with the `VITE_` prefix, to `frontend/.env.production`, rebuild and deploy; it turns on real card payments, so Dallas decides, and a small real payment should be tested (`Breakroom/docs/square-migration-resume-point.md`). If the upload key and `keystore.properties` exist (RELEASE.md steps 1 to 3; they didn't on 2026-12-25), build a signed `bundleRelease`, finishing 5.2. Other open steps: 4.5 pedal docs (needs Dallas's text), iPhone catch-up on the Mac. Still blocked: 1.11 in-app purchase, 4.6 Switchyard. The web admin's Pedal Catalog section was checked on screen 2026-12-26 (local test stack: list, add, edit, move, hide, delete, and a narrow window): all fine. A real push being held back for a blocked sender was tested 2026-12-26. Everything committed and pushed; test containers stopped, emulator closed, Docker Desktop quit.
 
